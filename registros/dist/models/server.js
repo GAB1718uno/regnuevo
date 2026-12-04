@@ -27,6 +27,8 @@ const comentarios_1 = __importDefault(require("../routes/comentarios"));
 const connection_1 = __importDefault(require("../db/connection"));
 const express_fileupload_1 = __importDefault(require("express-fileupload"));
 const body_parser_1 = __importDefault(require("body-parser"));
+const https_1 = __importDefault(require("https"));
+const fs_1 = __importDefault(require("fs"));
 class Server {
     constructor() {
         this.app = (0, express_1.default)();
@@ -59,8 +61,11 @@ class Server {
     middlewares() {
         const allowedOrigins = [
             "http://localhost:3000",
+            "https://localhost:3000",
             "http://localhost:4000",
+            "https://localhost:4000",
             "https://cementereact.vercel.app",
+            "https://cementereact-hn8is223k-gilsons-projects-5a42cee5.vercel.app"
         ];
         this.app.use((0, cors_1.default)({
             origin: (origin, callback) => {
@@ -97,8 +102,26 @@ class Server {
         this.app.use("/api/historias", historias_1.default);
     }
     listen() {
+        const keyPath = process.env.SSL_KEY_PATH;
+        const certPath = process.env.SSL_CERT_PATH;
+        if (keyPath || certPath) {
+            if (!keyPath || !certPath) {
+                throw new Error("SSL_KEY_PATH y SSL_CERT_PATH deben configurarse juntos");
+            }
+            if (!fs_1.default.existsSync(keyPath) || !fs_1.default.existsSync(certPath)) {
+                throw new Error(`No se encontraron los certificados SSL: ${keyPath} / ${certPath}`);
+            }
+            const sslOptions = {
+                key: fs_1.default.readFileSync(keyPath),
+                cert: fs_1.default.readFileSync(certPath),
+            };
+            https_1.default.createServer(sslOptions, this.app).listen(this.port, () => {
+                console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
+            });
+            return;
+        }
         this.app.listen(this.port, () => {
-            console.log(`🚀 Servidor corriendo en puerto ${this.port}`);
+            console.log(`🚀 Servidor HTTP local en puerto ${this.port}`);
         });
     }
 }

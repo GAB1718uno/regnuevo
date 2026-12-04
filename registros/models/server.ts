@@ -97,19 +97,32 @@ class Server {
   }
 
   public listen() {
-    
-    const sslOptions = {
-      key: fs.readFileSync(process.env.SSL_KEY_PATH || '/etc/letsencrypt/live/cementerio.com.es/privkey.pem'),
-      cert: fs.readFileSync(process.env.SSL_CERT_PATH || '/etc/letsencrypt/live/cementerio.com.es/fullchain.pem'),
-  };
+    const keyPath = process.env.SSL_KEY_PATH;
+    const certPath = process.env.SSL_CERT_PATH;
 
-  https.createServer(sslOptions, this.app).listen(this.port, () => {
-      console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
+    if (keyPath || certPath) {
+      if (!keyPath || !certPath) {
+        throw new Error("SSL_KEY_PATH y SSL_CERT_PATH deben configurarse juntos");
+      }
+      if (!fs.existsSync(keyPath) || !fs.existsSync(certPath)) {
+        throw new Error(`No se encontraron los certificados SSL: ${keyPath} / ${certPath}`);
+      }
+
+      const sslOptions = {
+        key: fs.readFileSync(keyPath),
+        cert: fs.readFileSync(certPath),
+      };
+
+      https.createServer(sslOptions, this.app).listen(this.port, () => {
+        console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
+      });
+      return;
+    }
+
+    this.app.listen(this.port, () => {
+      console.log(`🚀 Servidor HTTP local en puerto ${this.port}`);
     });
-
-    // Redirige HTTP a HTTPS (opcional pero recomendado)
-    //express().use((req, res) => res.redirect(`https://${req.headers.host}${req.url}`)).listen(80);
-}
+  }
 }
 
 export default Server;
