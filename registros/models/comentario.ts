@@ -5,10 +5,10 @@ import Fallecido from './fallecido';
 
 export interface IComentario extends Model {
     id?:string,
-    usuarioId?:typeof Usuario,
-    fallecidoId?: typeof Fallecido,
+    usuarioId?:string,
+    fallecidoId?: string,
     comentado?:boolean,
-    comentaio?:string,
+    comentario?:string,
     createdAt?:string,
     updateAt?: string
   }

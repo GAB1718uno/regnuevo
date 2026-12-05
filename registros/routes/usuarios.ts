@@ -1,55 +1,73 @@
 import { Router } from "express";
 import { check } from "express-validator";
-import { deleteUsuario, comprobarLogin, revalidarToken, crearUsuario, obtenerUsuarios, obtenerUsuario, actualizarUsuario, crearUsuarioCloudinary, actualizarPassword, actualizarAvatar } from '../controllers/usuarios';
-import { validarCampos } from '../middlewares/validarCampos';
-import { validarEmail } from '../middlewares/validarEmail';
+import {
+  actualizarAvatar,
+  actualizarPassword,
+  actualizarUsuario,
+  comprobarLogin,
+  crearUsuario,
+  deleteUsuario,
+  obtenerUsuario,
+  obtenerUsuarios,
+  revalidarToken,
+} from "../controllers/usuarios";
+import { validarCampos } from "../middlewares/validarCampos";
+import { validarEmail } from "../middlewares/validarEmail";
+import { validarAdmin } from "../middlewares/validarAdmin";
 import { validarJWT } from "../middlewares/validarJWT";
 
 const router = Router();
 
-router.get('/renuevo' /* , [ validarJWT ] */, revalidarToken);
-router.get('/', obtenerUsuarios);
-
-
-/* router.post('/nuevo',
-[
-    check('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-    check('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-    check('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
+router.post(
+  "/",
+  [check("email").isEmail().normalizeEmail(), check("password").isString(), validarCampos],
+  comprobarLogin
+);
+router.post(
+  "/nuevo",
+  [
+    check("usuario").trim().isLength({ min: 1, max: 100 }),
+    check("email").isEmail().normalizeEmail(),
+    check("password").isStrongPassword(),
     validarCampos,
     validarEmail,
-] , crearUsuario); */
+  ],
+  crearUsuario
+);
 
-router.post('/nuevo',
-[
-    //check('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-    //check('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-    //check('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
-    //validarCampos,
-    //validarEmail,
-] , crearUsuarioCloudinary) //crearUsuario); //
-
-
-
-
-router.get('/:id', obtenerUsuario);
-
-router.put('/password', [], actualizarPassword)
-
-router.put('/avatar', [], actualizarAvatar)
-
-router.put('/:id',
-[
-    check('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-    check('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-    check('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
+router.get("/renuevo", validarJWT, revalidarToken);
+router.get("/", validarJWT, validarAdmin, obtenerUsuarios);
+router.get("/:id", validarJWT, validarAdmin, obtenerUsuario);
+router.put(
+  "/password",
+  [validarJWT, check("password").isStrongPassword(), validarCampos],
+  actualizarPassword
+);
+router.put(
+  "/avatar",
+  [
+    validarJWT,
+    check("avatar").isURL({ protocols: ["https"], require_protocol: true }),
     validarCampos,
-    validarEmail
-] , actualizarUsuario );
-
-router.post('/', comprobarLogin); //[ validarJwt ]
-
-router.delete('/:id', deleteUsuario);
+  ],
+  actualizarAvatar
+);
+router.put(
+  "/:id",
+  [
+    validarJWT,
+    validarAdmin,
+    check("usuario").optional().trim().isLength({ min: 1, max: 100 }),
+    check("email").optional().isEmail().normalizeEmail(),
+    check("password").optional({ checkFalsy: true }).isStrongPassword(),
+    check("rol").optional().isIn(["admin", "rolUsuario"]),
+    check("estado").optional().custom((value) => [0, 1, "0", "1"].includes(value)),
+    validarCampos,
+    validarEmail,
+  ],
+  actualizarUsuario
+);
+router.delete("/:id", validarJWT, validarAdmin, deleteUsuario);
 
 export default router;
 

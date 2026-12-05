@@ -35,83 +35,77 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteUsuario = exports.actualizarPassword = exports.actualizarAvatar = exports.actualizarUsuario = exports.crearUsuarioCloudinary = exports.crearUsuario = exports.obtenerUsuario = exports.obtenerUsuarios = exports.revalidarToken = exports.comprobarLogin = void 0;
+exports.deleteUsuario = exports.actualizarPassword = exports.actualizarAvatar = exports.actualizarUsuario = exports.crearUsuario = exports.obtenerUsuario = exports.obtenerUsuarios = exports.revalidarToken = exports.comprobarLogin = void 0;
 const usuario_1 = __importDefault(require("../models/usuario"));
 const bcrypt = __importStar(require("bcrypt"));
 const jwt_1 = __importDefault(require("../helpers/jwt"));
-const cloudinary_1 = require("cloudinary");
-const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
 const comprobarLogin = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { email, password } = req.body;
-    console.log(email, password);
-    const usuario = yield usuario_1.default.findOne({ where: { email: email } });
-    //console.log(usuario.email)
+    var _a;
+    const { email, password } = (_a = req.body) !== null && _a !== void 0 ? _a : {};
+    if (typeof email !== "string" || typeof password !== "string") {
+        return res.status(400).json({ ok: false, msg: "Credenciales no válidas" });
+    }
     try {
-        if (!usuario) {
-            return res.status(400).json({
-                ok: false,
-                msg: 'Email no encontrado'
-            });
+        const usuario = yield usuario_1.default.findOne({ where: { email: email.trim().toLowerCase() } });
+        const validPassword = (usuario === null || usuario === void 0 ? void 0 : usuario.password)
+            ? yield bcrypt.compare(password, usuario.password)
+            : false;
+        if (!usuario || !validPassword || String(usuario.estado) === "0") {
+            return res.status(401).json({ ok: false, msg: "Credenciales no válidas" });
         }
-        const validPassword = yield bcrypt.compare(password, usuario.password);
-        /* console.log(password)
-        console.log(usuario.password)
-        console.log(validPassword) */
-        if (!validPassword) {
-            return res.status(400).json({
-                ok: false,
-                msg: 'Password no encontrado'
-            });
-        }
-        //Generando Token/* 
-        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar);
-        return res.status(201).json({
+        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        return res.status(200).json({
             ok: true,
-            msg: "Logueado con éxito",
             uid: usuario.id,
             name: usuario.usuario,
             email: usuario.email,
             avatar: usuario.avatar,
-            token
+            token,
         });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al autenticar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.comprobarLogin = comprobarLogin;
 const revalidarToken = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { uid } = req;
-    //leer de la base de datos
-    const bdUser = yield usuario_1.default.findByPk(uid);
-    console.log("ESte Es El Usuario COmprobado" + (bdUser === null || bdUser === void 0 ? void 0 : bdUser.usuario));
-    const user = bdUser === null || bdUser === void 0 ? void 0 : bdUser.usuario;
-    const ema = bdUser === null || bdUser === void 0 ? void 0 : bdUser.email;
-    const avatar = bdUser === null || bdUser === void 0 ? void 0 : bdUser.avatar;
-    //Generando Token/* 
-    const token = yield (0, jwt_1.default)(uid, user, ema, avatar);
-    res.status(201).json({
-        ok: true,
-        msg: 'Token renovado',
-        uid: uid,
-        name: user,
-        email: ema,
-        avatar: avatar,
-        token
-    });
+    var _b;
+    const uid = (_b = req.user) === null || _b === void 0 ? void 0 : _b.id;
+    if (!uid) {
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
+    }
+    try {
+        const usuario = yield usuario_1.default.findByPk(uid);
+        if (!usuario || String(usuario.estado) === "0") {
+            return res.status(401).json({ ok: false, msg: "Sesión no válida" });
+        }
+        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        return res.status(200).json({
+            ok: true,
+            uid: usuario.id,
+            name: usuario.usuario,
+            email: usuario.email,
+            avatar: usuario.avatar,
+            token,
+        });
+    }
+    catch (error) {
+        console.error("Error al renovar sesión:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 });
 exports.revalidarToken = revalidarToken;
 const obtenerUsuarios = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const usuarios = yield usuario_1.default.findAll();
+    const usuarios = yield usuario_1.default.findAll({ attributes: { exclude: ["password"] } });
     res.json(usuarios);
 });
 exports.obtenerUsuarios = obtenerUsuarios;
 const obtenerUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
-    const usuario = yield usuario_1.default.findByPk(id);
+    const usuario = yield usuario_1.default.findByPk(id, {
+        attributes: { exclude: ["password"] },
+    });
     try {
         if (usuario) {
             res.json(usuario);
@@ -134,149 +128,109 @@ const obtenerUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function*
 });
 exports.obtenerUsuario = obtenerUsuario;
 const crearUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    console.log(req.body);
+    var _c;
+    const { usuario: nombreUsuario, email, password } = (_c = req.body) !== null && _c !== void 0 ? _c : {};
+    if (typeof nombreUsuario !== "string" ||
+        typeof email !== "string" ||
+        typeof password !== "string") {
+        return res.status(400).json({ ok: false, msg: "Datos de registro no válidos" });
+    }
     try {
-        const { body } = req;
-        const salt = bcrypt.genSaltSync(10);
-        req.body.password = bcrypt.hashSync(req.body.password, salt);
-        const usuario = yield usuario_1.default.create(body);
-        /* const usuario = Usuario.build( req.body )
-    
-    
-        
-        await usuario.save(); */
-        console.log(usuario.id);
-        //Generando Token/* 
-        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar);
-        console.log(token);
-        res.status(201).json({
+        const usuario = yield usuario_1.default.create({
+            usuario: nombreUsuario.trim(),
+            email: email.trim().toLowerCase(),
+            password: yield bcrypt.hash(password, 10),
+            rol: "rolUsuario",
+            estado: "1",
+        });
+        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        return res.status(201).json({
             ok: true,
             msg: "Usuario creado con éxito",
             uid: usuario.id,
+            name: usuario.usuario,
             email: usuario.email,
-            nombreUsuario: usuario.usuario,
-            token
+            avatar: usuario.avatar,
+            token,
         });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
+        console.error("Error al crear usuario:", error);
+        return res.status(500).json({
             ok: false,
-            error
+            msg: "No se pudo completar el registro",
         });
     }
 });
 exports.crearUsuario = crearUsuario;
-const crearUsuarioCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b;
-    console.log(req.body);
-    const file = (_a = req.files) === null || _a === void 0 ? void 0 : _a.file;
-    const validarExtension = (0, validarExtensionCorte_1.validarExtensionCorte)(file);
-    if (!validarExtension) {
-        res.status(404).json({
-            ok: false,
-            msg: 'La extension del archivo no es válida'
-        });
-    }
-    else {
-        try {
-            const { body } = req;
-            const salt = bcrypt.genSaltSync(10);
-            req.body.password = bcrypt.hashSync(req.body.password, salt);
-            //Cloudinary comprobar path y nombre
-            const tempFilePath = (_b = req.files) === null || _b === void 0 ? void 0 : _b.file;
-            console.log(tempFilePath.tempFilePath);
-            const { secure_url } = yield cloudinary_1.v2.uploader.upload(tempFilePath.tempFilePath);
-            body.avatar = secure_url;
-            const usuario = yield usuario_1.default.create(body);
-            console.log(usuario.id);
-            //Generando Token/* 
-            const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar);
-            console.log(token);
-            res.status(201).json({
-                ok: true,
-                msg: "Usuario creado con éxito",
-                uid: usuario.id,
-                email: usuario.email,
-                token
-            });
-        }
-        catch (error) {
-            console.log(error);
-            res.status(500).json({
-                msg: `Hable con el Administrador`,
-                ok: false,
-                error
-            });
-        }
-    }
-});
-exports.crearUsuarioCloudinary = crearUsuarioCloudinary;
 const actualizarUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { body } = req;
     const { id } = req.params;
     try {
         const usuario = yield usuario_1.default.findByPk(id);
         if (!usuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe usuario con el ID'
-            });
+            return res.status(404).json({ ok: false, msg: "No existe usuario con el ID" });
         }
-        yield usuario.update(body);
-        res.json(usuario);
+        const updates = {};
+        const { usuario: nombreUsuario, email, password, rol, estado } = req.body;
+        if (nombreUsuario !== undefined)
+            updates.usuario = nombreUsuario.trim();
+        if (email !== undefined)
+            updates.email = email.trim().toLowerCase();
+        if (password)
+            updates.password = yield bcrypt.hash(password, 10);
+        if (rol !== undefined)
+            updates.rol = rol;
+        if (estado !== undefined)
+            updates.estado = String(estado);
+        yield usuario.update(updates);
+        usuario.password = undefined;
+        return res.json(usuario);
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al actualizar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.actualizarUsuario = actualizarUsuario;
 const actualizarAvatar = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { body } = req;
+    var _d, _e;
+    const userId = (_d = req.user) === null || _d === void 0 ? void 0 : _d.id;
+    const { avatar } = (_e = req.body) !== null && _e !== void 0 ? _e : {};
+    if (!userId || typeof avatar !== "string") {
+        return res.status(400).json({ ok: false, msg: "Avatar no válido" });
+    }
     try {
-        const usuario = yield usuario_1.default.findByPk(body.id);
+        const usuario = yield usuario_1.default.findByPk(userId);
         if (!usuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'Algo va mal. Compruebe!!!'
-            });
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
         }
-        console.log(body);
-        yield usuario.update(body);
-        res.json(usuario);
+        yield usuario.update({ avatar });
+        return res.json({ ok: true, avatar: usuario.avatar });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al actualizar avatar:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.actualizarAvatar = actualizarAvatar;
 const actualizarPassword = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { body } = req;
+    var _f, _g;
+    const userId = (_f = req.user) === null || _f === void 0 ? void 0 : _f.id;
+    const { password } = (_g = req.body) !== null && _g !== void 0 ? _g : {};
+    if (!userId || typeof password !== "string") {
+        return res.status(400).json({ ok: false, msg: "Contraseña no válida" });
+    }
     try {
-        const salt = bcrypt.genSaltSync(10);
-        body.password = bcrypt.hashSync(body.password, salt);
-        const usuario = yield usuario_1.default.findByPk(body.id);
+        const usuario = yield usuario_1.default.findByPk(userId);
         if (!usuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'Algo va mal. Compruebe!!!'
-            });
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
         }
-        yield usuario.update(body);
-        res.json(usuario);
+        yield usuario.update({ password: yield bcrypt.hash(password, 10) });
+        return res.json({ ok: true });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al actualizar contraseña:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.actualizarPassword = actualizarPassword;
@@ -285,20 +239,19 @@ const deleteUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* 
     try {
         const usuario = yield usuario_1.default.findByPk(id);
         if (!usuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe usuario con el ID: ' + id
-            });
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
         }
-        /* await usuario.update( { estado: false }) */
+        const deletedUser = {
+            id: usuario.id,
+            usuario: usuario.usuario,
+            email: usuario.email,
+        };
         yield usuario.destroy();
-        res.json(usuario);
+        return res.json(deletedUser);
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al eliminar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.deleteUsuario = deleteUsuario;

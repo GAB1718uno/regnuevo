@@ -5,35 +5,37 @@ const express_validator_1 = require("express-validator");
 const usuarios_1 = require("../controllers/usuarios");
 const validarCampos_1 = require("../middlewares/validarCampos");
 const validarEmail_1 = require("../middlewares/validarEmail");
+const validarAdmin_1 = require("../middlewares/validarAdmin");
+const validarJWT_1 = require("../middlewares/validarJWT");
 const router = (0, express_1.Router)();
-router.get('/renuevo' /* , [ validarJWT ] */, usuarios_1.revalidarToken);
-router.get('/', usuarios_1.obtenerUsuarios);
-/* router.post('/nuevo',
-[
-    check('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-    check('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-    check('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
-    validarCampos,
-    validarEmail,
-] , crearUsuario); */
-router.post('/nuevo', [
-//check('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-//check('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-//check('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
-//validarCampos,
-//validarEmail,
-], usuarios_1.crearUsuarioCloudinary); //crearUsuario); //
-router.get('/:id', usuarios_1.obtenerUsuario);
-router.put('/password', [], usuarios_1.actualizarPassword);
-router.put('/avatar', [], usuarios_1.actualizarAvatar);
-router.put('/:id', [
-    (0, express_validator_1.check)('usuario', 'El nombre del usuario es obligatorio').not().isEmpty(),
-    (0, express_validator_1.check)('email', 'El email es obligatorio').isEmail().not().isEmpty(),
-    (0, express_validator_1.check)('password', 'El password debe contener mayusculas, minusculas, numeros y al menos un caracter especial').isStrongPassword(),
+router.post("/", [(0, express_validator_1.check)("email").isEmail().normalizeEmail(), (0, express_validator_1.check)("password").isString(), validarCampos_1.validarCampos], usuarios_1.comprobarLogin);
+router.post("/nuevo", [
+    (0, express_validator_1.check)("usuario").trim().isLength({ min: 1, max: 100 }),
+    (0, express_validator_1.check)("email").isEmail().normalizeEmail(),
+    (0, express_validator_1.check)("password").isStrongPassword(),
     validarCampos_1.validarCampos,
-    validarEmail_1.validarEmail
+    validarEmail_1.validarEmail,
+], usuarios_1.crearUsuario);
+router.get("/renuevo", validarJWT_1.validarJWT, usuarios_1.revalidarToken);
+router.get("/", validarJWT_1.validarJWT, validarAdmin_1.validarAdmin, usuarios_1.obtenerUsuarios);
+router.get("/:id", validarJWT_1.validarJWT, validarAdmin_1.validarAdmin, usuarios_1.obtenerUsuario);
+router.put("/password", [validarJWT_1.validarJWT, (0, express_validator_1.check)("password").isStrongPassword(), validarCampos_1.validarCampos], usuarios_1.actualizarPassword);
+router.put("/avatar", [
+    validarJWT_1.validarJWT,
+    (0, express_validator_1.check)("avatar").isURL({ protocols: ["https"], require_protocol: true }),
+    validarCampos_1.validarCampos,
+], usuarios_1.actualizarAvatar);
+router.put("/:id", [
+    validarJWT_1.validarJWT,
+    validarAdmin_1.validarAdmin,
+    (0, express_validator_1.check)("usuario").optional().trim().isLength({ min: 1, max: 100 }),
+    (0, express_validator_1.check)("email").optional().isEmail().normalizeEmail(),
+    (0, express_validator_1.check)("password").optional({ checkFalsy: true }).isStrongPassword(),
+    (0, express_validator_1.check)("rol").optional().isIn(["admin", "rolUsuario"]),
+    (0, express_validator_1.check)("estado").optional().custom((value) => [0, 1, "0", "1"].includes(value)),
+    validarCampos_1.validarCampos,
+    validarEmail_1.validarEmail,
 ], usuarios_1.actualizarUsuario);
-router.post('/', usuarios_1.comprobarLogin); //[ validarJwt ]
-router.delete('/:id', usuarios_1.deleteUsuario);
+router.delete("/:id", validarJWT_1.validarJWT, validarAdmin_1.validarAdmin, usuarios_1.deleteUsuario);
 exports.default = router;
 //# sourceMappingURL=usuarios.js.map

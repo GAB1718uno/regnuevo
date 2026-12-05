@@ -8,7 +8,7 @@ const generarJwt = (uid: string, usuario: string, email: string, avatar: string)
 
   // Definir el payload del token
   const payload = {
-    sub: uid, // Usar "sub" para el ID del usuario (estándar JWT)
+    sub: String(uid),
     name: usuario,
     email,
     avatar,
@@ -19,7 +19,7 @@ const generarJwt = (uid: string, usuario: string, email: string, avatar: string)
     jwt.sign(
       payload,
       process.env.SECRET_JWT_SEED!,
-      { expiresIn: "60d" }, // Token válido por 60 días
+      { expiresIn: "60d", algorithm: "HS256" },
       (err, token) => {
         if (err) {
           console.error("Error al generar el token:", err);

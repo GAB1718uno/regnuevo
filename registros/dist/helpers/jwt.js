@@ -11,15 +11,14 @@ const generarJwt = (uid, usuario, email, avatar) => {
     }
     // Definir el payload del token
     const payload = {
-        sub: uid,
+        sub: String(uid),
         name: usuario,
         email,
         avatar,
     };
     // Devolver una promesa con el token generado
     return new Promise((resolve, reject) => {
-        jsonwebtoken_1.default.sign(payload, process.env.SECRET_JWT_SEED, { expiresIn: "60d" }, // Token válido por 60 días
-        (err, token) => {
+        jsonwebtoken_1.default.sign(payload, process.env.SECRET_JWT_SEED, { expiresIn: "60d", algorithm: "HS256" }, (err, token) => {
             if (err) {
                 console.error("Error al generar el token:", err);
                 reject(new Error("No se pudo generar el token"));

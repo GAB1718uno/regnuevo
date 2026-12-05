@@ -15,9 +15,24 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.borrarTodosComentarios = exports.deleteComentario = exports.obtenerComentarios = exports.obtenerComentarioIndividual = exports.crearComentarios = void 0;
 const comentario_1 = __importDefault(require("../models/comentario"));
 const crearComentarios = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const body = req.body;
-    const comentarios = comentario_1.default.build(body);
-    yield comentarios.save();
+    var _a, _b;
+    const userId = (_a = req.user) === null || _a === void 0 ? void 0 : _a.id;
+    const { fallecidoId, comentario } = (_b = req.body) !== null && _b !== void 0 ? _b : {};
+    if (!userId || !fallecidoId || typeof comentario !== "string" || !comentario.trim()) {
+        return res.status(400).json({ ok: false, msg: "Comentario no válido" });
+    }
+    try {
+        const createdComment = yield comentario_1.default.create({
+            usuarioId: userId,
+            fallecidoId,
+            comentario: comentario.trim(),
+        });
+        return res.status(201).json(createdComment);
+    }
+    catch (error) {
+        console.error("Error al crear comentario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 });
 exports.crearComentarios = crearComentarios;
 const obtenerComentarioIndividual = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -43,27 +58,38 @@ const obtenerComentarios = (req, res) => __awaiter(void 0, void 0, void 0, funct
 });
 exports.obtenerComentarios = obtenerComentarios;
 const deleteComentario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _c;
     const { id } = req.params;
-    const comentario = yield comentario_1.default.findByPk(id);
+    const userId = (_c = req.user) === null || _c === void 0 ? void 0 : _c.id;
+    if (!userId)
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
     try {
-        comentario === null || comentario === void 0 ? void 0 : comentario.destroy();
-        res.json(comentario);
+        const comentario = yield comentario_1.default.findByPk(id);
+        if (!comentario) {
+            return res.status(404).json({ ok: false, msg: "Comentario no encontrado" });
+        }
+        if (comentario.usuarioId !== userId) {
+            return res.status(403).json({ ok: false, msg: "No puedes borrar este comentario" });
+        }
+        yield comentario.destroy();
+        return res.json({ ok: true });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al borrar comentario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.deleteComentario = deleteComentario;
 const borrarTodosComentarios = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const fallecidoId = req.params.fallecidoId;
-    const comentarios = yield comentario_1.default.findOne({
-        where: { fallecidoId: fallecidoId },
-    });
-    yield (comentarios === null || comentarios === void 0 ? void 0 : comentarios.destroy());
-    return res.json(comentarios);
+    try {
+        const deletedCount = yield comentario_1.default.destroy({ where: { fallecidoId } });
+        return res.json({ ok: true, deletedCount });
+    }
+    catch (error) {
+        console.error("Error al borrar comentarios:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 });
 exports.borrarTodosComentarios = borrarTodosComentarios;
 //# sourceMappingURL=comentarios.js.map

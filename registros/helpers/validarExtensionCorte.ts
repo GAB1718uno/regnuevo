@@ -1,18 +1,18 @@
-import { request, response } from "express";
+import path from "path";
+import type { UploadedFile } from "express-fileupload";
 
-export const validarExtensionCorte = (file:any) => {
+const allowedTypes: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+};
 
-   console.log (file + " dentro del validarCorte")
-   
-    //Cortamos el nombre del archivo y separamos extension
-    const fileCortado = file.name.split('.');
-    const extensionArchivo = fileCortado[fileCortado.length - 1]
-    const extensionesValidas = ['png', 'jpg', 'jpeg', 'svg', 'gif']
+export const validarExtensionCorte = (
+  file: UploadedFile | UploadedFile[] | undefined
+): file is UploadedFile => {
+  if (!file || Array.isArray(file)) return false;
 
-    if (!extensionesValidas.includes(extensionArchivo)) {
-
-       return false;
-          } else {
-          return true;
-        }
-}
+  const extension = path.extname(file.name).toLowerCase();
+  return allowedTypes[extension] === file.mimetype;
+};

@@ -17,6 +17,7 @@ import {
   obtenerFallecidosPorSepultura,
 } from "../controllers/fallecidos";
 import { validarJWT } from "../middlewares/validarJWT";
+import { validarAdmin } from "../middlewares/validarAdmin";
 import { tiposPermitidos } from "../helpers/tiposPermitidos";
 import { validarArchivoExiste } from "../middlewares/validarArchivoExiste";
 
@@ -35,12 +36,13 @@ router.get("/:id/:sepult/:sepulturaId", obtenerRelacionado);
 //Original sin limit ni paginación
 router.get("/todos", getFallecidosTodos);
 
-router.put('/:id/favorito', putFallecidoFavorito);
+router.put('/:id/favorito', validarJWT, validarAdmin, putFallecidoFavorito);
 router.get("/:id", getFallecido);
 router.put(
   "/:tipo/:id",
   [
     validarJWT,
+    validarAdmin,
     validarArchivoExiste,
     check("tipo").custom((t) =>
       tiposPermitidos(t, ["usuarios", "fallecidos", "Sepulturas", "sepulturas"])
@@ -53,6 +55,7 @@ router.post(
   "/",
   [
     validarJWT,
+    validarAdmin,
     validarArchivoExiste,
     check("name", "El nombre es obligatorio").not().isEmpty(),
     check("apellidos", "El apellido es obligatorio").not().isEmpty(),
@@ -67,6 +70,6 @@ router.post(
     validarCampos
 ] , postFallecidos); */
 
-router.delete("/:id", deleteFallecido);
+router.delete("/:id", validarJWT, validarAdmin, deleteFallecido);
 
 export default router;

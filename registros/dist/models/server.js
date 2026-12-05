@@ -27,10 +27,15 @@ const comentarios_1 = __importDefault(require("../routes/comentarios"));
 const connection_1 = __importDefault(require("../db/connection"));
 const express_fileupload_1 = __importDefault(require("express-fileupload"));
 const body_parser_1 = __importDefault(require("body-parser"));
+const https_1 = __importDefault(require("https"));
+const http_1 = __importDefault(require("http"));
+const fs_1 = __importDefault(require("fs"));
 class Server {
     constructor() {
         this.app = (0, express_1.default)();
-        this.secret = process.env.SECRET_JWT_SEED || "";
+        if (!process.env.SECRET_JWT_SEED) {
+            throw new Error("La variable de entorno SECRET_JWT_SEED es obligatoria");
+        }
         this.port = process.env.PORT || "4000";
         this.dbConnection();
         this.middlewares();
@@ -39,19 +44,14 @@ class Server {
     dbConnection() {
         return __awaiter(this, void 0, void 0, function* () {
             try {
-                console.log("➡️  Conectando a DB:", {
-                    host: process.env.DB_HOST,
-                    port: process.env.DB_PORT,
-                    user: process.env.DB_USER,
-                    db: process.env.DB_NAME,
-                });
+                console.log("➡️  Conectando a DB");
                 yield connection_1.default.authenticate();
                 console.log("✅ Autenticado correctamente con la base de datos");
                 yield connection_1.default.sync({ alter: true });
                 console.log("✅ Base de datos ONLINE");
             }
-            catch (error) {
-                console.error("❌ Error real de conexión:", error.original || error);
+            catch (_a) {
+                console.error("❌ No se pudo conectar a la base de datos");
                 throw new Error("No se pudo conectar a la base de datos");
             }
         });
@@ -59,8 +59,11 @@ class Server {
     middlewares() {
         const allowedOrigins = [
             "http://localhost:3000",
+            "https://localhost:3000",
             "http://localhost:4000",
+            "https://localhost:4000",
             "https://cementereact.vercel.app",
+            "https://cementereact-hn8is223k-gilsons-projects-5a42cee5.vercel.app"
         ];
         this.app.use((0, cors_1.default)({
             origin: (origin, callback) => {
@@ -97,9 +100,30 @@ class Server {
         this.app.use("/api/historias", historias_1.default);
     }
     listen() {
-        this.app.listen(this.port, () => {
-            console.log(`🚀 Servidor corriendo en puerto ${this.port}`);
-        });
+        const keyPath = process.env.SSL_KEY_PATH;
+        const certPath = process.env.SSL_CERT_PATH;
+        if (keyPath &&
+            certPath &&
+            fs_1.default.existsSync(keyPath) &&
+            fs_1.default.existsSync(certPath)) {
+            const sslOptions = {
+                key: fs_1.default.readFileSync(keyPath),
+                cert: fs_1.default.readFileSync(certPath),
+            };
+            https_1.default.createServer(sslOptions, this.app).listen(this.port, () => {
+                console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
+            });
+        }
+        else {
+            if (keyPath || certPath) {
+                console.warn("⚠️  Certificados SSL no encontrados. Iniciando servidor HTTP.");
+            }
+            http_1.default.createServer(this.app).listen(this.port, () => {
+                console.log(`🚀 Servidor HTTP en puerto ${this.port}`);
+            });
+        }
+        // Redirige HTTP a HTTPS (opcional pero recomendado)
+        //express().use((req, res) => res.redirect(`https://${req.headers.host}${req.url}`)).listen(80);
     }
 }
 exports.default = Server;

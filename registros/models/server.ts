@@ -14,16 +14,18 @@ import db from "../db/connection";
 import fileUpload from "express-fileupload";
 import bodyParser from "body-parser";
 import https from "https";
+import http from "http";
 import fs from "fs";
 
 class Server {
   private app: Application;
   private port: string;
-  private secret: string;
 
   constructor() {
     this.app = express();
-    this.secret = process.env.SECRET_JWT_SEED || "";
+    if (!process.env.SECRET_JWT_SEED) {
+      throw new Error("La variable de entorno SECRET_JWT_SEED es obligatoria");
+    }
     this.port = process.env.PORT || "4000";
 
     this.dbConnection();
@@ -33,18 +35,13 @@ class Server {
 
   private async dbConnection() {
     try {
-      console.log("➡️  Conectando a DB:", {
-        host: process.env.DB_HOST,
-        port: process.env.DB_PORT,
-        user: process.env.DB_USER,
-        db: process.env.DB_NAME,
-      });
+      console.log("➡️  Conectando a DB");
       await db.authenticate();
       console.log("✅ Autenticado correctamente con la base de datos");
       await db.sync({ alter: true });
       console.log("✅ Base de datos ONLINE");
-    } catch (error) {
-      console.error("❌ Error real de conexión:", (error as any).original || error);
+    } catch {
+      console.error("❌ No se pudo conectar a la base de datos");
       throw new Error("No se pudo conectar a la base de datos");
     }
   }
@@ -97,15 +94,31 @@ class Server {
   }
 
   public listen() {
-    
-    const sslOptions = {
-      key: fs.readFileSync(process.env.SSL_KEY_PATH || '/etc/letsencrypt/live/cementerio.com.es/privkey.pem'),
-      cert: fs.readFileSync(process.env.SSL_CERT_PATH || '/etc/letsencrypt/live/cementerio.com.es/fullchain.pem'),
-  };
+    const keyPath = process.env.SSL_KEY_PATH;
+    const certPath = process.env.SSL_CERT_PATH;
 
-  https.createServer(sslOptions, this.app).listen(this.port, () => {
-      console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
-    });
+    if (
+      keyPath &&
+      certPath &&
+      fs.existsSync(keyPath) &&
+      fs.existsSync(certPath)
+    ) {
+      const sslOptions = {
+        key: fs.readFileSync(keyPath),
+        cert: fs.readFileSync(certPath),
+      };
+
+      https.createServer(sslOptions, this.app).listen(this.port, () => {
+        console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
+      });
+    } else {
+      if (keyPath || certPath) {
+        console.warn("⚠️  Certificados SSL no encontrados. Iniciando servidor HTTP.");
+      }
+      http.createServer(this.app).listen(this.port, () => {
+        console.log(`🚀 Servidor HTTP en puerto ${this.port}`);
+      });
+    }
 
     // Redirige HTTP a HTTPS (opcional pero recomendado)
     //express().use((req, res) => res.redirect(`https://${req.headers.host}${req.url}`)).listen(80);

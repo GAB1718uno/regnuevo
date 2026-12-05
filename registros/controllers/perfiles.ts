@@ -1,10 +1,34 @@
 import { Request, Response } from 'express';
-import Usuario from '../models/usuario';
-import * as bcrypt from 'bcrypt'
-import generarJwt from '../helpers/jwt';
 import { v2 as cloudinary } from 'cloudinary'
 import { validarExtensionCorte } from '../helpers/validarExtensionCorte';
 import Perfil from '../models/perfiles';
+
+type ProfileData = {
+    nombreUsuario?: string;
+    nombre?: string;
+    apellidos?: string;
+    identidad?: string;
+    nacimiento?: Date;
+    direccion?: string;
+    genero?: string;
+    avatar?: string;
+    usuarioId?: string;
+};
+
+const profileDataFrom = (body: Record<string, unknown>): ProfileData => {
+    const data: ProfileData = {};
+    for (const field of ["nombreUsuario", "nombre", "apellidos", "identidad", "direccion", "genero"] as const) {
+        if (typeof body[field] === "string") {
+            data[field] = (body[field] as string).trim();
+        }
+    }
+    if (typeof body.nacimiento === "string") {
+        const date = new Date(body.nacimiento);
+        if (!Number.isNaN(date.getTime())) data.nacimiento = date;
+    }
+
+    return data;
+};
 
 export const obtenerPerfiles = async (req: Request, res: Response) => {
 
@@ -46,214 +70,65 @@ export const obtenerPerfilPorId = async (req: Request, res: Response) => {
 
 }
 
-export const crearPerfil = async (req: Request, res: Response) => {
-    
-    console.log(req.body);
-    
-    try {    
-    const { body } = req;
-    //const salt = bcrypt.genSaltSync(10);
-    //req.body.password = bcrypt.hashSync(req.body.password, salt)
-    
-    const perfil = await Perfil.create(body)
-    /* const usuario = Usuario.build( req.body )
-    
-    await usuario.save(); */
-    
-    console.log(perfil.id)
-     //Generando Token/* 
-    //const token = await generarJwt(usuario.id, usuario.usuario, usuario.email, usuario.avatar);
-    //console.log(token)
-
-    res.status(201).json({
-        ok:true,
-        msg:"Perfil creado con éxito",
-        uid: perfil.id,
-        email:perfil.identidad
-    })
-              
-
-    } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok:false,
-            error
-        })
-        
-    }
-    
-    
-
-}
-
 export const actualizarPerfilCloudinary = async (req: Request, res: Response) => {
-
-    console.log(req.body);
-    const file = req.files?.file
-
-    const validarExtension = validarExtensionCorte(file)
-    if (!validarExtension) {
-        res.status(404).json({
-            ok:false,
-            msg:'La extension del archivo no es válida'
-        })
-    } else {
-    try {    
-    const { body } = req;
-    const { id } = req.params;
-    
-    //Cloudinary comprobar path y nombre
-    const tempFilePath:any = req.files?.file;
-    console.log(tempFilePath.tempFilePath)
-    const {secure_url} = await cloudinary.uploader.upload(tempFilePath.tempFilePath)
-    body.avatar = secure_url
-
-    const perfilUsuario = await Perfil.findByPk( id );
-        if(!perfilUsuario){
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe perfil del usuario'
-            })
+    try {
+        const perfilUsuario = await Perfil.findByPk(req.params.id);
+        if (!perfilUsuario) {
+            return res.status(404).json({ ok: false, msg: "No existe perfil del usuario" });
         }
 
-        await perfilUsuario.update( body );
-    
+        const profileData = profileDataFrom(req.body ?? {});
+        const file: any = req.files?.file;
+        if (file) {
+            if (!validarExtensionCorte(file)) {
+                return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath);
+            profileData.avatar = secure_url;
+        }
 
-    res.status(201).json({
-        ok:true,
-        msg:"Perfil actualizado con éxito",
-        uid: perfilUsuario.id,
-        usuario:perfilUsuario.nombreUsuario,
-        nombre:perfilUsuario.nombre,
-        avatar: perfilUsuario.avatar
-
-    })
-              
-
+        await perfilUsuario.update(profileData);
+        return res.json({
+            ok: true,
+            uid: perfilUsuario.id,
+            usuario: perfilUsuario.nombreUsuario,
+            nombre: perfilUsuario.nombre,
+            avatar: perfilUsuario.avatar,
+        });
     } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok:false,
-            error
-        })
-        
+        console.error("Error al actualizar perfil:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo actualizar el perfil" });
     }
-}
-    
-
 }
 
 export const crearPerfilCloudinary = async (req: Request, res: Response) => {
-    
-    const { body } = req;
-    console.log(req.body);
-    const file = req.files?.file
-    
-    if (!file) {
-        body.avatar = 'https://res.cloudinary.com/ddxm1pvmd/image/upload/v1669648194/nlnoip90imlo1gu7aezm.png';
-    } else {
-
-    const validarExtension = validarExtensionCorte(file)
-    if (!validarExtension) {
-        res.status(404).json({
-            ok:false,
-            msg:'La extension del archivo no es válida'
-        })
-    } else {
-        //Cloudinary comprobar path y nombre
-    const tempFilePath:any = req.files?.file;
-    console.log(tempFilePath.tempFilePath)
-    const {secure_url} = await cloudinary.uploader.upload(tempFilePath.tempFilePath)
-    body.avatar = secure_url
-    } 
-
-    try {  
-    const perfil = await Perfil.create(body)
-    
-    console.log(perfil.id)
-     //Generando Token/* 
-    res.status(201).json({
-        ok:true,
-        msg:"Perfil creado con éxito",
-        perfil
-    })
-              
-
-    } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok:false,
-            error
-        })
-        
+    const userId = req.user?.id;
+    if (!userId) {
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
     }
-}
-    
-
-}
-
-export const actualizarPerfilUsuario = async (req: Request, res: Response) => {
-
-    const { body } = req;
-    console.log(body);
-    
-    const { id } = req.params;
 
     try {
-
-        const perfilUsuario = await Perfil.findByPk( id );
-        if(!perfilUsuario){
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe perfil del usuario'
-            })
+        const existingProfile = await Perfil.findOne({ where: { usuarioId: userId } });
+        if (existingProfile) {
+            return res.status(409).json({ ok: false, msg: "El perfil ya existe" });
         }
 
-        await perfilUsuario.update( body );
-        res.json(perfilUsuario)
-    
+        const profileData = profileDataFrom(req.body ?? {});
+        const file: any = req.files?.file;
+        if (file) {
+            if (!validarExtensionCorte(file)) {
+                return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath);
+            profileData.avatar = secure_url;
+        }
 
+        profileData.usuarioId = userId;
+        const perfil = await Perfil.create(profileData);
+        return res.status(201).json({ ok: true, perfil });
     } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        })
-        
+        console.error("Error al crear perfil:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo crear el perfil" });
     }
-
-}
-
-export const deleteUsuario = async (req: Request, res: Response) => {
-
-    const { id } = req.params;
-
-try {
-
-    const usuario = await Usuario.findByPk( id );
-
-    if (!usuario){
-        return res.status(404).json({
-            ok:false,
-            msg: 'No existe usuario con el ID: ' + id
-        })
-    }
-
-    /* await usuario.update( { estado: false }) */
-
-    await usuario.destroy();
-
-    res.json(usuario)
-    
-} catch (error) 
-{
-    console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-    
-});
-}
 }
 

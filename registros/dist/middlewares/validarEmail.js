@@ -15,20 +15,24 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.validarEmail = void 0;
 const usuario_1 = __importDefault(require("../models/usuario"));
 const validarEmail = (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
-    const body = req.body;
-    const existeEmail = yield usuario_1.default.findOne({
-        where: {
-            email: body.email
+    var _a;
+    try {
+        const email = (_a = req.body) === null || _a === void 0 ? void 0 : _a.email;
+        if (email === undefined && req.params.id) {
+            return next();
         }
-    });
-    if (existeEmail) {
-        console.log("Ya esxiste un usuario con este Email" + body.email);
-        return res.status(400).json({
-            ok: false,
-            msg: 'Ya existe un usuario con este email: ' + body.email
-        });
+        if (typeof email !== "string") {
+            return res.status(400).json({ ok: false, msg: "Email no válido" });
+        }
+        const existingUser = yield usuario_1.default.findOne({ where: { email } });
+        if (existingUser && String(existingUser.id) !== req.params.id) {
+            return res.status(400).json({ ok: false, msg: "El email no está disponible" });
+        }
+        return next();
     }
-    next();
+    catch (_b) {
+        return res.status(500).json({ ok: false, msg: "No se pudo validar el email" });
+    }
 });
 exports.validarEmail = validarEmail;
 //# sourceMappingURL=validarEmail.js.map

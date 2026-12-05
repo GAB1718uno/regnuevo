@@ -7,7 +7,7 @@ const validarCampos = (req, res, next) => {
     if (!errors.isEmpty()) {
         return res.status(400).json({
             ok: false,
-            msg: errors.array()
+            msg: errors.array().map(({ msg, param, location }) => ({ msg, param, location }))
         });
     }
     next();

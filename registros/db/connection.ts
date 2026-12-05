@@ -1,29 +1,34 @@
 import { Sequelize } from "sequelize";
 
-console.log("☁️  DB_HOST =", process.env.DB_HOST);
-console.log("☁️  DB_PORT =", process.env.DB_PORT);
-console.log("☁️  DB_USER =", process.env.DB_USER);
-console.log("☁️  DB_NAME =", process.env.DB_NAME);
-
-const db = new Sequelize(
-  process.env.DB_NAME || "cementerio",
-  process.env.DB_USER || "gilso",
-  process.env.DB_PASSWORD || "",
-  {
-    host: process.env.DB_HOST || "167.71.36.17",
-    port: Number(process.env.DB_PORT) || 3306,
-    dialect: "mariadb",
-    pool: {
-      max: 5,
-      min: 0,
-      acquire: 30000,
-      idle: 10000,
-    },
-    dialectOptions: {
-      connectTimeout: 10000,
-    },
-    logging: false,
+const requiredEnv = (name: string): string => {
+  const value = process.env[name];
+  if (!value?.trim()) {
+    throw new Error(`La variable de entorno ${name} es obligatoria`);
   }
-);
+  return value;
+};
+
+const portValue = requiredEnv("DB_PORT");
+const port = Number(portValue);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error("La variable de entorno DB_PORT debe ser un puerto válido");
+}
+
+const dbPassword = process.env.DB_PASSWORD?.trim() ?? "";
+const db = new Sequelize(requiredEnv("DB_NAME"), requiredEnv("DB_USER"), dbPassword, {
+  host: requiredEnv("DB_HOST"),
+  port,
+  dialect: "mariadb",
+  pool: {
+    max: 5,
+    min: 0,
+    acquire: 30000,
+    idle: 10000,
+  },
+  dialectOptions: {
+    connectTimeout: 10000,
+  },
+  logging: false,
+});
 
 export default db;

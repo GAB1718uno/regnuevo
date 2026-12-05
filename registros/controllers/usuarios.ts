@@ -2,102 +2,83 @@ import { Request, Response } from 'express';
 import Usuario from '../models/usuario';
 import * as bcrypt from 'bcrypt'
 import generarJwt from '../helpers/jwt';
-import { v2 as cloudinary } from 'cloudinary'
-import { validarExtensionCorte } from '../helpers/validarExtensionCorte';
 
 export const comprobarLogin = async (req:Request, res:Response) => {
+    const { email, password } = req.body ?? {};
+    if (typeof email !== "string" || typeof password !== "string") {
+        return res.status(400).json({ ok: false, msg: "Credenciales no válidas" });
+    }
 
-   const { email, password  }= req.body
-
-   console.log(email,password)
-
-    
-   const usuario = await Usuario.findOne( {where: {email:email}} );
-
-    //console.log(usuario.email)
- 
     try {
-    if (!usuario){
-        return res.status(400).json({
-            ok: false,
-            msg: 'Email no encontrado'
-        })
+        const usuario = await Usuario.findOne({ where: { email: email.trim().toLowerCase() } });
+        const validPassword = usuario?.password
+            ? await bcrypt.compare(password, usuario.password)
+            : false;
+
+        if (!usuario || !validPassword || String(usuario.estado) === "0") {
+            return res.status(401).json({ ok: false, msg: "Credenciales no válidas" });
+        }
+
+        const token = await generarJwt(
+            usuario.id!,
+            usuario.usuario!,
+            usuario.email!,
+            usuario.avatar || ""
+        );
+
+        return res.status(200).json({
+            ok: true,
+            uid: usuario.id,
+            name: usuario.usuario,
+            email: usuario.email,
+            avatar: usuario.avatar,
+            token,
+        });
+    } catch (error) {
+        console.error("Error al autenticar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
-    
-    const validPassword = await bcrypt.compare( password, usuario.password! )
-    /* console.log(password)
-    console.log(usuario.password)
-    console.log(validPassword) */
-    if (!validPassword){
-        return res.status(400).json({
-            ok: false,
-            msg: 'Password no encontrado'
-        })
-    }
-
-      //Generando Token/* 
-  const token = await generarJwt(usuario.id!, usuario.usuario!, usuario.email!, usuario.avatar!);
-
-
-  return res.status(201).json({
-      ok:true,
-      msg:"Logueado con éxito",
-      uid: usuario.id,
-      name: usuario.usuario,
-      email:usuario.email,
-      avatar:usuario.avatar,
-      token
-  })
-
-} catch (error) {
-    console.log(error)
-    res.status(500).json({
-        msg: `Hable con el Administrador`
-    })
-    
-}
-
 }
 
 
-export const revalidarToken = async (req:any, res:Response) => {
+export const revalidarToken = async (req: Request, res: Response) => {
+    const uid = req.user?.id;
+    if (!uid) {
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
+    }
 
-    const { uid } = req
+    try {
+        const usuario = await Usuario.findByPk(uid);
+        if (!usuario || String(usuario.estado) === "0") {
+            return res.status(401).json({ ok: false, msg: "Sesión no válida" });
+        }
 
-    //leer de la base de datos
+        const token = await generarJwt(
+            usuario.id!,
+            usuario.usuario!,
+            usuario.email!,
+            usuario.avatar || ""
+        );
 
-
-    
-    const bdUser = await Usuario.findByPk(uid)
-
-    console.log("ESte Es El Usuario COmprobado"+ bdUser?.usuario)
-
-    const user = bdUser?.usuario;
-    const ema = bdUser?.email;
-    const avatar = bdUser?.avatar
-
-     //Generando Token/* 
-     const token = await generarJwt(uid, user!, ema!, avatar!);
-
-
-    res.status(201).json({
-        ok:true,
-        msg:'Token renovado',
-        uid: uid,
-        name:user,
-        email:ema,
-        avatar:avatar,
-        token
-    })
-
-    
+        return res.status(200).json({
+            ok: true,
+            uid: usuario.id,
+            name: usuario.usuario,
+            email: usuario.email,
+            avatar: usuario.avatar,
+            token,
+        });
+    } catch (error) {
+        console.error("Error al renovar sesión:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 }
 
 
 
 export const obtenerUsuarios = async (req: Request, res: Response) => {
 
-const usuarios = await Usuario.findAll();
+const usuarios = await Usuario.findAll({ attributes: { exclude: ["password"] } });
 
     res.json(usuarios)
 
@@ -107,7 +88,9 @@ export const obtenerUsuario = async (req: Request, res: Response) => {
 
     const { id } = req.params;
 
-    const usuario = await Usuario.findByPk( id );
+    const usuario = await Usuario.findByPk(id, {
+        attributes: { exclude: ["password"] },
+    });
 
      try {
     if(usuario) {
@@ -136,216 +119,141 @@ export const obtenerUsuario = async (req: Request, res: Response) => {
 }
 
 export const crearUsuario = async (req: Request, res: Response) => {
-
-    console.log(req.body);
-    
-    try {    
-    const { body } = req;
-    const salt = bcrypt.genSaltSync(10);
-    req.body.password = bcrypt.hashSync(req.body.password, salt)
-    
-    const usuario = await Usuario.create(body)
-    /* const usuario = Usuario.build( req.body )
-
-
-    
-    await usuario.save(); */
-    
-    console.log(usuario.id)
-     //Generando Token/* 
-    const token = await generarJwt(usuario.id!, usuario.usuario!, usuario.email!, usuario.avatar!);
-    console.log(token)
-
-    res.status(201).json({
-        ok:true,
-        msg:"Usuario creado con éxito",
-        uid: usuario.id,
-        email:usuario.email,
-        nombreUsuario: usuario.usuario,
-        token
-    })
-    
-              
-
-    } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok:false,
-            error
-        })
-        
+    const { usuario: nombreUsuario, email, password } = req.body ?? {};
+    if (
+        typeof nombreUsuario !== "string" ||
+        typeof email !== "string" ||
+        typeof password !== "string"
+    ) {
+        return res.status(400).json({ ok: false, msg: "Datos de registro no válidos" });
     }
-    
-    
 
-}
+    try {
+        const usuario = await Usuario.create({
+            usuario: nombreUsuario.trim(),
+            email: email.trim().toLowerCase(),
+            password: await bcrypt.hash(password, 10),
+            rol: "rolUsuario",
+            estado: "1",
+        });
+        const token = await generarJwt(
+            usuario.id!,
+            usuario.usuario!,
+            usuario.email!,
+            usuario.avatar || ""
+        );
 
-export const crearUsuarioCloudinary = async (req: Request, res: Response) => {
-
-    console.log(req.body);
-    const file = req.files?.file
-
-    const validarExtension = validarExtensionCorte(file)
-    if (!validarExtension) {
-        res.status(404).json({
-            ok:false,
-            msg:'La extension del archivo no es válida'
-        })
-    } else {
-    try {    
-    const { body } = req;
-    const salt = bcrypt.genSaltSync(10);
-    req.body.password = bcrypt.hashSync(req.body.password, salt)
-    
-    //Cloudinary comprobar path y nombre
-    const tempFilePath:any = req.files?.file;
-    console.log(tempFilePath.tempFilePath)
-    const {secure_url} = await cloudinary.uploader.upload(tempFilePath.tempFilePath)
-    body.avatar = secure_url
-
-    const usuario = await Usuario.create(body)
-    
-    console.log(usuario.id)
-     //Generando Token/* 
-    const token = await generarJwt(usuario.id!, usuario.usuario!, usuario.email!, usuario.avatar!);
-    console.log(token)
-
-    res.status(201).json({
-        ok:true,
-        msg:"Usuario creado con éxito",
-        uid: usuario.id,
-        email:usuario.email,
-        token
-    })
-              
-
+        return res.status(201).json({
+            ok: true,
+            msg: "Usuario creado con éxito",
+            uid: usuario.id,
+            name: usuario.usuario,
+            email: usuario.email,
+            avatar: usuario.avatar,
+            token,
+        });
     } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok:false,
-            error
-        })
-        
+        console.error("Error al crear usuario:", error);
+        return res.status(500).json({
+            ok: false,
+            msg: "No se pudo completar el registro",
+        });
     }
-}
-    
-
 }
 
 export const actualizarUsuario = async (req: Request, res: Response) => {
-
-    const { body } = req;
     const { id } = req.params;
 
     try {
-
-        const usuario = await Usuario.findByPk( id );
-        if(!usuario){
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe usuario con el ID'
-            })
+        const usuario = await Usuario.findByPk(id);
+        if (!usuario) {
+            return res.status(404).json({ ok: false, msg: "No existe usuario con el ID" });
         }
 
-        await usuario.update( body );
-        res.json(usuario)
-    
+        const updates: {
+            usuario?: string;
+            email?: string;
+            password?: string;
+            rol?: string;
+            estado?: string;
+        } = {};
+        const { usuario: nombreUsuario, email, password, rol, estado } = req.body;
 
+        if (nombreUsuario !== undefined) updates.usuario = nombreUsuario.trim();
+        if (email !== undefined) updates.email = email.trim().toLowerCase();
+        if (password) updates.password = await bcrypt.hash(password, 10);
+        if (rol !== undefined) updates.rol = rol;
+        if (estado !== undefined) updates.estado = String(estado);
+
+        await usuario.update(updates);
+        usuario.password = undefined;
+        return res.json(usuario);
     } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        })
-        
+        console.error("Error al actualizar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
-
 }
 
 export const actualizarAvatar = async (req: Request, res: Response) => {
-    const { body } = req;
+    const userId = req.user?.id;
+    const { avatar } = req.body ?? {};
+    if (!userId || typeof avatar !== "string") {
+        return res.status(400).json({ ok: false, msg: "Avatar no válido" });
+    }
 
     try {
-        const usuario = await Usuario.findByPk( body.id );
-        if(!usuario){
-            return res.status(404).json({
-                ok: false,
-                msg: 'Algo va mal. Compruebe!!!'
-            })
+        const usuario = await Usuario.findByPk(userId);
+        if (!usuario) {
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
         }
 
-        console.log(body);
-        
-        await usuario.update( body );
-        res.json(usuario)
-    
-
+        await usuario.update({ avatar });
+        return res.json({ ok: true, avatar: usuario.avatar });
     } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        })
-
-}
+        console.error("Error al actualizar avatar:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 }
 
 export const actualizarPassword = async (req: Request, res: Response) => {
-
-    const { body } = req;
-
-    try {
-    const salt = bcrypt.genSaltSync(10);
-    body.password = bcrypt.hashSync(body.password, salt)
-        const usuario = await Usuario.findByPk( body.id );
-        if(!usuario){
-            return res.status(404).json({
-                ok: false,
-                msg: 'Algo va mal. Compruebe!!!'
-            })
-        }
-
-        await usuario.update( body );
-        res.json(usuario)
-    
-
-    } catch (error) {
-        console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        })
-        
+    const userId = req.user?.id;
+    const { password } = req.body ?? {};
+    if (!userId || typeof password !== "string") {
+        return res.status(400).json({ ok: false, msg: "Contraseña no válida" });
     }
 
+    try {
+        const usuario = await Usuario.findByPk(userId);
+        if (!usuario) {
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
+        }
+
+        await usuario.update({ password: await bcrypt.hash(password, 10) });
+        return res.json({ ok: true });
+    } catch (error) {
+        console.error("Error al actualizar contraseña:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 }
 
 export const deleteUsuario = async (req: Request, res: Response) => {
-
     const { id } = req.params;
 
-try {
+    try {
+        const usuario = await Usuario.findByPk(id);
+        if (!usuario) {
+            return res.status(404).json({ ok: false, msg: "No existe el usuario" });
+        }
 
-    const usuario = await Usuario.findByPk( id );
-
-    if (!usuario){
-        return res.status(404).json({
-            ok:false,
-            msg: 'No existe usuario con el ID: ' + id
-        })
+        const deletedUser = {
+            id: usuario.id,
+            usuario: usuario.usuario,
+            email: usuario.email,
+        };
+        await usuario.destroy();
+        return res.json(deletedUser);
+    } catch (error) {
+        console.error("Error al eliminar usuario:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
-
-    /* await usuario.update( { estado: false }) */
-
-    await usuario.destroy();
-
-    res.json(usuario)
-    
-} catch (error) 
-{
-    console.log(error)
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-    
-});
-}
 }

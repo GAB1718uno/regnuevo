@@ -1,18 +1,21 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.validarExtensionCorte = void 0;
+const path_1 = __importDefault(require("path"));
+const allowedTypes = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+};
 const validarExtensionCorte = (file) => {
-    console.log(file + " dentro del validarCorte");
-    //Cortamos el nombre del archivo y separamos extension
-    const fileCortado = file.name.split('.');
-    const extensionArchivo = fileCortado[fileCortado.length - 1];
-    const extensionesValidas = ['png', 'jpg', 'jpeg', 'svg', 'gif'];
-    if (!extensionesValidas.includes(extensionArchivo)) {
+    if (!file || Array.isArray(file))
         return false;
-    }
-    else {
-        return true;
-    }
+    const extension = path_1.default.extname(file.name).toLowerCase();
+    return allowedTypes[extension] === file.mimetype;
 };
 exports.validarExtensionCorte = validarExtensionCorte;
 //# sourceMappingURL=validarExtensionCorte.js.map

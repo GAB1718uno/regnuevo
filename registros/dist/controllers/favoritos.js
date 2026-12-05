@@ -32,17 +32,11 @@ const crearFavoritos = (req, res) => __awaiter(void 0, void 0, void 0, function*
         // Verifica si el favorito ya existe
         const favoritoExistente = yield favoritos_1.default.findOne({ where: { userId, fallecidoId } });
         if (favoritoExistente) {
-            // Si el favorito existe, elimínalo
             yield favoritoExistente.destroy();
-            // Actualiza el campo `favorito` en la tabla `fallecidos` a 0 (no favorito)
-            yield fallecido.update({ favorito: 0 });
             return res.json({ ok: true, msg: "Eliminado de favoritos", favorito: false });
         }
         else {
-            // Si el favorito no existe, créalo
             yield favoritos_1.default.create({ userId, fallecidoId });
-            // Actualiza el campo `favorito` en la tabla `fallecidos` a 1 (favorito)
-            yield fallecido.update({ favorito: 1 });
             return res.json({ ok: true, msg: "Agregado a favoritos", favorito: true });
         }
     }
@@ -55,7 +49,6 @@ exports.crearFavoritos = crearFavoritos;
 const obtenerFavoritos = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _b;
     const userId = (_b = req.user) === null || _b === void 0 ? void 0 : _b.id; // Asegúrate de que validarJwt asigna req.uid
-    console.log("Este es el userId: " + userId);
     if (!userId) {
         return res.status(401).json({ msg: "No autenticado" });
     }

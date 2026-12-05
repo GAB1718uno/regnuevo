@@ -15,17 +15,19 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.borrarLikes = exports.obtenerLikes = exports.obtenerLikeIndividual = exports.crearLikes = void 0;
 const likes_1 = __importDefault(require("../models/likes"));
 const crearLikes = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const body = req.body;
+    var _a, _b;
+    const userId = (_a = req.user) === null || _a === void 0 ? void 0 : _a.id;
+    const { fallecidoId, like, valor } = (_b = req.body) !== null && _b !== void 0 ? _b : {};
+    if (!userId || !fallecidoId) {
+        return res.status(400).json({ ok: false, msg: "Like no válido" });
+    }
     try {
-        const likes = likes_1.default.build(body);
-        yield likes.save();
-        res.json(likes);
+        const likes = yield likes_1.default.create({ usuarioId: userId, fallecidoId, like, valor });
+        return res.status(201).json(likes);
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
+        console.error("Error al crear like:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
     }
 });
 exports.crearLikes = crearLikes;
@@ -59,14 +61,22 @@ const obtenerLikes = (req, res) => __awaiter(void 0, void 0, void 0, function* (
 });
 exports.obtenerLikes = obtenerLikes;
 const borrarLikes = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _c;
     const fallecidoId = req.params.fallecidoId;
-    const usuarioId = req.params.usuarioId;
-    console.log(usuarioId);
-    const likes = yield likes_1.default.findOne({
-        where: { usuarioId: usuarioId, fallecidoId: fallecidoId },
-    });
-    yield (likes === null || likes === void 0 ? void 0 : likes.destroy());
-    res.json(likes);
+    const userId = (_c = req.user) === null || _c === void 0 ? void 0 : _c.id;
+    if (!userId)
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
+    if (req.params.usuarioId !== userId) {
+        return res.status(403).json({ ok: false, msg: "No puedes borrar este like" });
+    }
+    try {
+        const deletedCount = yield likes_1.default.destroy({ where: { usuarioId: userId, fallecidoId } });
+        return res.json({ ok: true, deletedCount });
+    }
+    catch (error) {
+        console.error("Error al borrar like:", error);
+        return res.status(500).json({ ok: false, msg: "Error interno del servidor" });
+    }
 });
 exports.borrarLikes = borrarLikes;
 //# sourceMappingURL=likes.js.map

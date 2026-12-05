@@ -1,5 +1,6 @@
 export interface IPerfil extends Model {
   id?: string,
+  usuarioId?: string,
   rol?:string,
   estado?:number,
   avatar?:string,

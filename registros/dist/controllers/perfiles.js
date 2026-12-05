@@ -12,11 +12,24 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteUsuario = exports.actualizarPerfilUsuario = exports.crearPerfilCloudinary = exports.actualizarPerfilCloudinary = exports.crearPerfil = exports.obtenerPerfilPorId = exports.obtenerPerfiles = void 0;
-const usuario_1 = __importDefault(require("../models/usuario"));
+exports.crearPerfilCloudinary = exports.actualizarPerfilCloudinary = exports.obtenerPerfilPorId = exports.obtenerPerfiles = void 0;
 const cloudinary_1 = require("cloudinary");
 const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
 const perfiles_1 = __importDefault(require("../models/perfiles"));
+const profileDataFrom = (body) => {
+    const data = {};
+    for (const field of ["nombreUsuario", "nombre", "apellidos", "identidad", "direccion", "genero"]) {
+        if (typeof body[field] === "string") {
+            data[field] = body[field].trim();
+        }
+    }
+    if (typeof body.nacimiento === "string") {
+        const date = new Date(body.nacimiento);
+        if (!Number.isNaN(date.getTime()))
+            data.nacimiento = date;
+    }
+    return data;
+};
 const obtenerPerfiles = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const perfiles = yield perfiles_1.default.findAll();
     res.json(perfiles);
@@ -46,172 +59,65 @@ const obtenerPerfilPorId = (req, res) => __awaiter(void 0, void 0, void 0, funct
     }
 });
 exports.obtenerPerfilPorId = obtenerPerfilPorId;
-const crearPerfil = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    console.log(req.body);
+const actualizarPerfilCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
     try {
-        const { body } = req;
-        //const salt = bcrypt.genSaltSync(10);
-        //req.body.password = bcrypt.hashSync(req.body.password, salt)
-        const perfil = yield perfiles_1.default.create(body);
-        /* const usuario = Usuario.build( req.body )
-        
-        await usuario.save(); */
-        console.log(perfil.id);
-        //Generando Token/* 
-        //const token = await generarJwt(usuario.id, usuario.usuario, usuario.email, usuario.avatar);
-        //console.log(token)
-        res.status(201).json({
+        const perfilUsuario = yield perfiles_1.default.findByPk(req.params.id);
+        if (!perfilUsuario) {
+            return res.status(404).json({ ok: false, msg: "No existe perfil del usuario" });
+        }
+        const profileData = profileDataFrom((_a = req.body) !== null && _a !== void 0 ? _a : {});
+        const file = (_b = req.files) === null || _b === void 0 ? void 0 : _b.file;
+        if (file) {
+            if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
+                return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath);
+            profileData.avatar = secure_url;
+        }
+        yield perfilUsuario.update(profileData);
+        return res.json({
             ok: true,
-            msg: "Perfil creado con éxito",
-            uid: perfil.id,
-            email: perfil.identidad
+            uid: perfilUsuario.id,
+            usuario: perfilUsuario.nombreUsuario,
+            nombre: perfilUsuario.nombre,
+            avatar: perfilUsuario.avatar,
         });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
-            ok: false,
-            error
-        });
-    }
-});
-exports.crearPerfil = crearPerfil;
-const actualizarPerfilCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b;
-    console.log(req.body);
-    const file = (_a = req.files) === null || _a === void 0 ? void 0 : _a.file;
-    const validarExtension = (0, validarExtensionCorte_1.validarExtensionCorte)(file);
-    if (!validarExtension) {
-        res.status(404).json({
-            ok: false,
-            msg: 'La extension del archivo no es válida'
-        });
-    }
-    else {
-        try {
-            const { body } = req;
-            const { id } = req.params;
-            //Cloudinary comprobar path y nombre
-            const tempFilePath = (_b = req.files) === null || _b === void 0 ? void 0 : _b.file;
-            console.log(tempFilePath.tempFilePath);
-            const { secure_url } = yield cloudinary_1.v2.uploader.upload(tempFilePath.tempFilePath);
-            body.avatar = secure_url;
-            const perfilUsuario = yield perfiles_1.default.findByPk(id);
-            if (!perfilUsuario) {
-                return res.status(404).json({
-                    ok: false,
-                    msg: 'No existe perfil del usuario'
-                });
-            }
-            yield perfilUsuario.update(body);
-            res.status(201).json({
-                ok: true,
-                msg: "Perfil actualizado con éxito",
-                uid: perfilUsuario.id,
-                usuario: perfilUsuario.nombreUsuario,
-                nombre: perfilUsuario.nombre,
-                avatar: perfilUsuario.avatar
-            });
-        }
-        catch (error) {
-            console.log(error);
-            res.status(500).json({
-                msg: `Hable con el Administrador`,
-                ok: false,
-                error
-            });
-        }
+        console.error("Error al actualizar perfil:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo actualizar el perfil" });
     }
 });
 exports.actualizarPerfilCloudinary = actualizarPerfilCloudinary;
 const crearPerfilCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _c, _d;
-    const { body } = req;
-    console.log(req.body);
-    const file = (_c = req.files) === null || _c === void 0 ? void 0 : _c.file;
-    if (!file) {
-        body.avatar = 'https://res.cloudinary.com/ddxm1pvmd/image/upload/v1669648194/nlnoip90imlo1gu7aezm.png';
+    var _c, _d, _e;
+    const userId = (_c = req.user) === null || _c === void 0 ? void 0 : _c.id;
+    if (!userId) {
+        return res.status(401).json({ ok: false, msg: "No autenticado" });
     }
-    else {
-        const validarExtension = (0, validarExtensionCorte_1.validarExtensionCorte)(file);
-        if (!validarExtension) {
-            res.status(404).json({
-                ok: false,
-                msg: 'La extension del archivo no es válida'
-            });
+    try {
+        const existingProfile = yield perfiles_1.default.findOne({ where: { usuarioId: userId } });
+        if (existingProfile) {
+            return res.status(409).json({ ok: false, msg: "El perfil ya existe" });
         }
-        else {
-            //Cloudinary comprobar path y nombre
-            const tempFilePath = (_d = req.files) === null || _d === void 0 ? void 0 : _d.file;
-            console.log(tempFilePath.tempFilePath);
-            const { secure_url } = yield cloudinary_1.v2.uploader.upload(tempFilePath.tempFilePath);
-            body.avatar = secure_url;
+        const profileData = profileDataFrom((_d = req.body) !== null && _d !== void 0 ? _d : {});
+        const file = (_e = req.files) === null || _e === void 0 ? void 0 : _e.file;
+        if (file) {
+            if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
+                return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath);
+            profileData.avatar = secure_url;
         }
-        try {
-            const perfil = yield perfiles_1.default.create(body);
-            console.log(perfil.id);
-            //Generando Token/* 
-            res.status(201).json({
-                ok: true,
-                msg: "Perfil creado con éxito",
-                perfil
-            });
-        }
-        catch (error) {
-            console.log(error);
-            res.status(500).json({
-                msg: `Hable con el Administrador`,
-                ok: false,
-                error
-            });
-        }
+        profileData.usuarioId = userId;
+        const perfil = yield perfiles_1.default.create(profileData);
+        return res.status(201).json({ ok: true, perfil });
+    }
+    catch (error) {
+        console.error("Error al crear perfil:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo crear el perfil" });
     }
 });
 exports.crearPerfilCloudinary = crearPerfilCloudinary;
-const actualizarPerfilUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { body } = req;
-    console.log(body);
-    const { id } = req.params;
-    try {
-        const perfilUsuario = yield perfiles_1.default.findByPk(id);
-        if (!perfilUsuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe perfil del usuario'
-            });
-        }
-        yield perfilUsuario.update(body);
-        res.json(perfilUsuario);
-    }
-    catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
-    }
-});
-exports.actualizarPerfilUsuario = actualizarPerfilUsuario;
-const deleteUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { id } = req.params;
-    try {
-        const usuario = yield usuario_1.default.findByPk(id);
-        if (!usuario) {
-            return res.status(404).json({
-                ok: false,
-                msg: 'No existe usuario con el ID: ' + id
-            });
-        }
-        /* await usuario.update( { estado: false }) */
-        yield usuario.destroy();
-        res.json(usuario);
-    }
-    catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`
-        });
-    }
-});
-exports.deleteUsuario = deleteUsuario;
 //# sourceMappingURL=perfiles.js.map

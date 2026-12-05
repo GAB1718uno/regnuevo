@@ -5,7 +5,7 @@ import Usuario from './usuario';
 
 export interface ILikes extends Model {
     id?:string,
-    usuarioId?:typeof Usuario,
+    usuarioId?:string,
     fallecidoId?: string,
     like?:boolean,
     valor?:string,

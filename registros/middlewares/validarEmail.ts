@@ -1,27 +1,27 @@
-import { body } from "express-validator"
 import Usuario from "../models/usuario"
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from "express";
 
-export const validarEmail = async (req:Request, res: Response, next:any) => {
-
-    const body = req.body
-
-    const existeEmail = await Usuario.findOne({
-        where: {
-            email: body.email
+export const validarEmail = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const email = req.body?.email;
+        if (email === undefined && req.params.id) {
+            return next();
         }
-    })
-    
-    if (existeEmail) {
-        console.log("Ya esxiste un usuario con este Email" + body.email);
-        
-        return res.status(400).json(
-            {
-                ok:false,
-                msg:'Ya existe un usuario con este email: ' + body.email
+        if (typeof email !== "string") {
+            return res.status(400).json({ ok: false, msg: "Email no válido" });
+        }
 
-            }
-        ) }
+        const existingUser = await Usuario.findOne({ where: { email } });
+        if (existingUser && String(existingUser.id) !== req.params.id) {
+            return res.status(400).json({ ok: false, msg: "El email no está disponible" });
+        }
 
-next()
+        return next();
+    } catch {
+        return res.status(500).json({ ok: false, msg: "No se pudo validar el email" });
+    }
 }
