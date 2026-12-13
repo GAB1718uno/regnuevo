@@ -19,14 +19,18 @@ import fs from "fs";
 
 class Server {
   private app: Application;
-  private port: string;
+  private port: number;
 
   constructor() {
     this.app = express();
     if (!process.env.SECRET_JWT_SEED) {
       throw new Error("La variable de entorno SECRET_JWT_SEED es obligatoria");
     }
-    this.port = process.env.PORT || "4000";
+    const configuredPort = Number(process.env.PORT || "4000");
+    if (!Number.isInteger(configuredPort) || configuredPort < 1 || configuredPort > 65535) {
+      throw new Error("La variable PORT debe ser un puerto válido");
+    }
+    this.port = configuredPort;
 
     this.dbConnection();
     this.middlewares();
@@ -47,23 +51,24 @@ class Server {
   }
 
   private middlewares(): void {
-    const allowedOrigins = [
+    const configuredOrigins = (process.env.FRONTEND_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+    const allowedOrigins = new Set([
       "http://localhost:3000",
       "https://localhost:3000",
-      "http://localhost:4000",
-      "https://localhost:4000",
-      "https://cementereact.vercel.app",
-      "https://cementereact-hn8is223k-gilsons-projects-5a42cee5.vercel.app"
-    ];
+      ...configuredOrigins,
+    ]);
     this.app.use(
       cors({
         origin: (origin, callback) => {
           if (!origin) return callback(null, true);
-          if (allowedOrigins.includes(origin)) return callback(null, true);
+          if (allowedOrigins.has(origin)) return callback(null, true);
           callback(new Error("Origen no permitido por CORS"));
         },
-        methods: "GET,POST,PUT,DELETE",
-        allowedHeaders: "Content-Type,Authorization,x-token",
+        methods: "GET,POST,PUT,PATCH,DELETE",
+        allowedHeaders: "Content-Type",
         credentials: true,
       })
     );
@@ -94,6 +99,7 @@ class Server {
   }
 
   public listen() {
+    const host = process.env.HOST || "127.0.0.1";
     const keyPath = process.env.SSL_KEY_PATH;
     const certPath = process.env.SSL_CERT_PATH;
 
@@ -108,14 +114,14 @@ class Server {
         cert: fs.readFileSync(certPath),
       };
 
-      https.createServer(sslOptions, this.app).listen(this.port, () => {
+      https.createServer(sslOptions, this.app).listen(this.port, host, () => {
         console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
       });
     } else {
       if (keyPath || certPath) {
         console.warn("⚠️  Certificados SSL no encontrados. Iniciando servidor HTTP.");
       }
-      http.createServer(this.app).listen(this.port, () => {
+      http.createServer(this.app).listen(this.port, host, () => {
         console.log(`🚀 Servidor HTTP en puerto ${this.port}`);
       });
     }

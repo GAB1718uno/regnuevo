@@ -36,7 +36,11 @@ class Server {
         if (!process.env.SECRET_JWT_SEED) {
             throw new Error("La variable de entorno SECRET_JWT_SEED es obligatoria");
         }
-        this.port = process.env.PORT || "4000";
+        const configuredPort = Number(process.env.PORT || "4000");
+        if (!Number.isInteger(configuredPort) || configuredPort < 1 || configuredPort > 65535) {
+            throw new Error("La variable PORT debe ser un puerto válido");
+        }
+        this.port = configuredPort;
         this.dbConnection();
         this.middlewares();
         this.routes();
@@ -57,24 +61,25 @@ class Server {
         });
     }
     middlewares() {
-        const allowedOrigins = [
+        const configuredOrigins = (process.env.FRONTEND_ORIGINS || "")
+            .split(",")
+            .map((origin) => origin.trim())
+            .filter(Boolean);
+        const allowedOrigins = new Set([
             "http://localhost:3000",
             "https://localhost:3000",
-            "http://localhost:4000",
-            "https://localhost:4000",
-            "https://cementereact.vercel.app",
-            "https://cementereact-hn8is223k-gilsons-projects-5a42cee5.vercel.app"
-        ];
+            ...configuredOrigins,
+        ]);
         this.app.use((0, cors_1.default)({
             origin: (origin, callback) => {
                 if (!origin)
                     return callback(null, true);
-                if (allowedOrigins.includes(origin))
+                if (allowedOrigins.has(origin))
                     return callback(null, true);
                 callback(new Error("Origen no permitido por CORS"));
             },
-            methods: "GET,POST,PUT,DELETE",
-            allowedHeaders: "Content-Type,Authorization,x-token",
+            methods: "GET,POST,PUT,PATCH,DELETE",
+            allowedHeaders: "Content-Type",
             credentials: true,
         }));
         this.app.use(express_1.default.json());
@@ -100,6 +105,7 @@ class Server {
         this.app.use("/api/historias", historias_1.default);
     }
     listen() {
+        const host = process.env.HOST || "127.0.0.1";
         const keyPath = process.env.SSL_KEY_PATH;
         const certPath = process.env.SSL_CERT_PATH;
         if (keyPath &&
@@ -110,7 +116,7 @@ class Server {
                 key: fs_1.default.readFileSync(keyPath),
                 cert: fs_1.default.readFileSync(certPath),
             };
-            https_1.default.createServer(sslOptions, this.app).listen(this.port, () => {
+            https_1.default.createServer(sslOptions, this.app).listen(this.port, host, () => {
                 console.log(`🚀 Servidor HTTPS en puerto ${this.port}`);
             });
         }
@@ -118,7 +124,7 @@ class Server {
             if (keyPath || certPath) {
                 console.warn("⚠️  Certificados SSL no encontrados. Iniciando servidor HTTP.");
             }
-            http_1.default.createServer(this.app).listen(this.port, () => {
+            http_1.default.createServer(this.app).listen(this.port, host, () => {
                 console.log(`🚀 Servidor HTTP en puerto ${this.port}`);
             });
         }

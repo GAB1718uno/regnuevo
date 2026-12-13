@@ -16,6 +16,16 @@ exports.crearPerfilCloudinary = exports.actualizarPerfilCloudinary = exports.obt
 const cloudinary_1 = require("cloudinary");
 const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
 const perfiles_1 = __importDefault(require("../models/perfiles"));
+function configureCloudinary() {
+    var _a, _b, _c, _d, _e;
+    const cloudName = (_a = process.env.CLOUD_NAME) === null || _a === void 0 ? void 0 : _a.trim();
+    const apiKey = ((_b = process.env.CLOUD_KEY) === null || _b === void 0 ? void 0 : _b.trim()) || ((_c = process.env.API_KEY) === null || _c === void 0 ? void 0 : _c.trim());
+    const apiSecret = ((_d = process.env.CLOUD_SECRET) === null || _d === void 0 ? void 0 : _d.trim()) || ((_e = process.env.API_SECRET) === null || _e === void 0 ? void 0 : _e.trim());
+    if (!cloudName || !apiKey || !apiSecret)
+        return false;
+    cloudinary_1.v2.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    return true;
+}
 const profileDataFrom = (body) => {
     const data = {};
     for (const field of ["nombreUsuario", "nombre", "apellidos", "identidad", "direccion", "genero"]) {
@@ -72,6 +82,9 @@ const actualizarPerfilCloudinary = (req, res) => __awaiter(void 0, void 0, void 
             if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
                 return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
             }
+            if (!configureCloudinary()) {
+                return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+            }
             const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath);
             profileData.avatar = secure_url;
         }
@@ -106,6 +119,9 @@ const crearPerfilCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, fu
         if (file) {
             if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
                 return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            if (!configureCloudinary()) {
+                return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
             }
             const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath);
             profileData.avatar = secure_url;

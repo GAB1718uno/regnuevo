@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import Usuario from "../models/usuario";
+import { isAdminRole } from "../helpers/roles";
 
 export const validarAdmin = async (
   req: Request,
@@ -8,15 +9,19 @@ export const validarAdmin = async (
 ) => {
   try {
     const usuario = await Usuario.findByPk(req.user?.id, {
-      attributes: ["id", "rol"],
+      attributes: ["id", "rol", "estado"],
     });
 
-    if (!usuario) {
+    if (!usuario || String(usuario.estado) === "0") {
       return res.status(401).json({ ok: false, msg: "No autenticado" });
     }
 
-    if (usuario.rol?.trim().toLowerCase() !== "admin") {
+    if (!isAdminRole(usuario.rol)) {
       return res.status(403).json({ ok: false, msg: "Permisos insuficientes" });
+    }
+
+    if (req.user) {
+      req.user.rol = usuario.rol ?? undefined;
     }
 
     return next();

@@ -5,7 +5,6 @@ import {
   deleteFallecido,
   getFallecido,
   getFallecidos,
-  postFallecidos,
   putFallecido,
   obtenerRelacionado,
   getFallecidosCriba,
@@ -18,31 +17,36 @@ import {
 } from "../controllers/fallecidos";
 import { validarJWT } from "../middlewares/validarJWT";
 import { validarAdmin } from "../middlewares/validarAdmin";
+import {
+  validarTitularDeFallecido,
+  validarTitularEnActualizacionFoto,
+  validarTitularEnCreacionFallecido,
+} from "../middlewares/validarAdminOTitular";
 import { tiposPermitidos } from "../helpers/tiposPermitidos";
 import { validarArchivoExiste } from "../middlewares/validarArchivoExiste";
 
 const router = Router();
 
-//tipo aqui es apellido
-router.get("/sepultura/relacionados/:calle/:numero", obtenerFallecidosPorSepultura)
+router.get("/sepultura/relacionados/:calle/:numero", obtenerFallecidosPorSepultura);
 router.get("/:pageSize/:page", getFallecidos);
 router.get("/", getFallecidos);
-router.get("/busqueda/:nombre/:apellidos", getFallecidosCribaNyA); 
+router.get("/busqueda/:nombre/:apellidos", getFallecidosCribaNyA);
 router.get("/busqueda/:tipo/:termino", getFallecidosCriba);
 
-//Con limit y paginanción
+// Con limit y paginación
 router.get("/:id/:sepult/:sepulturaId", obtenerRelacionado);
 
-//Original sin limit ni paginación
+// Original sin limit ni paginación
 router.get("/todos", getFallecidosTodos);
 
-router.put('/:id/favorito', validarJWT, validarAdmin, putFallecidoFavorito);
+router.put("/:id/favorito", validarJWT, validarAdmin, putFallecidoFavorito);
+router.put("/:id", validarJWT, validarTitularDeFallecido("param", "id"), putFallecido);
 router.get("/:id", getFallecido);
 router.put(
   "/:tipo/:id",
   [
     validarJWT,
-    validarAdmin,
+    validarTitularEnActualizacionFoto,
     validarArchivoExiste,
     check("tipo").custom((t) =>
       tiposPermitidos(t, ["usuarios", "fallecidos", "Sepulturas", "sepulturas"])
@@ -55,21 +59,18 @@ router.post(
   "/",
   [
     validarJWT,
-    validarAdmin,
-    validarArchivoExiste,
-    check("name", "El nombre es obligatorio").not().isEmpty(),
-    check("apellidos", "El apellido es obligatorio").not().isEmpty(),
+    validarTitularEnCreacionFallecido,
+    check("name").custom((value, { req }) => {
+      const hasName = typeof value === "string" && value.trim().length > 0;
+      const hasApellidos =
+        typeof req.body?.apellidos === "string" && req.body.apellidos.trim().length > 0;
+      return hasName || hasApellidos;
+    }).withMessage("Debe indicar al menos el nombre o los apellidos"),
     validarCampos,
   ],
   crearFallecidoCloudinary
 );
-/* router.post('/',
-[
-    check('name', 'El nombre es obligatorio').not().isEmpty(),
-    check('apellidos', 'El apellido es obligatorio').not().isEmpty(),
-    validarCampos
-] , postFallecidos); */
 
-router.delete("/:id", validarJWT, validarAdmin, deleteFallecido);
+router.delete("/:id", validarJWT, validarTitularDeFallecido("param", "id"), deleteFallecido);
 
 export default router;

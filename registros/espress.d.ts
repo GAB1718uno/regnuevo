@@ -4,7 +4,8 @@ import "express";
 declare module "express-serve-static-core" {
   interface Request {
     user?: {
-      id: string; // Define la propiedad user con un id
+      id: string;
+      rol?: string;
     };
   }
 }

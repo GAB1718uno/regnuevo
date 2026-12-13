@@ -1,7 +1,10 @@
 import { Request, Response } from "express";
-import { Op, where } from "sequelize";
+import { Op } from "sequelize";
 import { validarExtensionCorte } from "../helpers/validarExtensionCorte";
 import Fallecido from "../models/fallecido";
+import Favorito from "../models/favoritos";
+import Sepultura from "../models/sepultura";
+import db from "../db/connection";
 import { v2 as cloudinary } from "cloudinary";
 import actualizarImagenCloudinary from "../helpers/actualizar-imagen-cloudinary";
 
@@ -255,43 +258,86 @@ export const getFallecido = async (req: Request, res: Response) => {
   res.json(fallecidos);
 };
 
+function configureCloudinaryIfPresent(): boolean {
+  const cloudName = process.env.CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUD_KEY?.trim() || process.env.API_KEY?.trim();
+  const apiSecret = process.env.CLOUD_SECRET?.trim() || process.env.API_SECRET?.trim();
+  if (!cloudName || !apiKey || !apiSecret) return false;
+  cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+  return true;
+}
+
 export const crearFallecidoCloudinary = async (req: Request, res: Response) => {
-  const body = req.body;
-  const tipo = "fallecidos";
-  // Procesar la carga de la imagen
-  const file: any = req.files?.file;
-  console.log("Archivos recibidos:", JSON.stringify(req.files, null, 2));
+  const body = req.body ?? {};
+  const name = typeof body.name === "string" ? body.name.trim() || null : null;
+  const apellidos = typeof body.apellidos === "string" ? body.apellidos.trim() || null : null;
+  if (!name && !apellidos) {
+    return res.status(400).json({ ok: false, msg: "Debe indicar al menos nombre o apellidos" });
+  }
 
+  const rawFile = req.files?.file;
+  const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
 
-  const validando = validarExtensionCorte(file);
-  if (!validando) {
-    console.log("llego hasta aqui");
-    res.status(404).json({
-      ok: false,
-      msg: "La extension no es válida",
-    });
-  } else {
-    try {
-      console.log("Aqui estamos para ver que pasa: "+ validando);
-      
-      //Cloudinary comprobar path y nombre
-      const tempFilePath: any = req.files?.file;
-      console.log(tempFilePath.tempFilePath);
-      const { secure_url } = await cloudinary.uploader.upload(
-        tempFilePath.tempFilePath
-      );
-      body.url = secure_url;
-
-      const fallecido = Fallecido.build(body);
-      await fallecido.save();
-      console.log("Fallecido creado en base de datos y archivo en Cloudinary");
-      res.json(fallecido);
-    } catch (error) {
-      console.log(error);
-      res.status(500).json({
-        msg: `Hable con el Administrador`,
+  try {
+    let photoUrl: string | null = typeof body.url === "string" ? body.url.trim() || null : null;
+    if (file) {
+      if (!validarExtensionCorte(file)) {
+        return res.status(400).json({ ok: false, msg: "La extensión de imagen no es válida" });
+      }
+      if (!configureCloudinaryIfPresent()) {
+        return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+      }
+      const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath, {
+        folder: "cementerio/fallecidos",
       });
+      photoUrl = secure_url;
     }
+
+    const parsedSepulturaId =
+      body.sepulturaId !== undefined && body.sepulturaId !== null && String(body.sepulturaId).trim() !== ""
+        ? Number(body.sepulturaId)
+        : null;
+    if (parsedSepulturaId !== null && (!Number.isSafeInteger(parsedSepulturaId) || parsedSepulturaId <= 0)) {
+      return res.status(400).json({ ok: false, msg: "Identificador de sepultura no válido" });
+    }
+
+    let sepult = typeof body.sepult === "string" ? body.sepult.trim() || null : null;
+    if (parsedSepulturaId && !sepult) {
+      const sepultura = await Sepultura.findByPk(parsedSepulturaId, {
+        attributes: ["id", "calle", "numero"],
+      });
+      if (sepultura) {
+        sepult = [sepultura.calle, sepultura.numero].filter(Boolean).join(", ") || null;
+      }
+    }
+
+    const rawAgeYears = body.ageYears;
+    const ageYears =
+      rawAgeYears !== undefined && rawAgeYears !== null && String(rawAgeYears).trim() !== ""
+        ? Number(rawAgeYears)
+        : null;
+
+    const fallecido = await Fallecido.create({
+      name,
+      apellidos,
+      nacio: typeof body.nacio === "string" ? body.nacio.trim() || null : null,
+      birthDateIso: typeof body.birthDateIso === "string" ? body.birthDateIso.trim() || null : null,
+      fallecio: typeof body.fallecio === "string" ? body.fallecio.trim() || null : null,
+      deathDateIso: typeof body.deathDateIso === "string" ? body.deathDateIso.trim() || null : null,
+      age: typeof body.age === "string" ? body.age.trim() || null : null,
+      ageYears: ageYears !== null && Number.isInteger(ageYears) && ageYears >= 0 ? ageYears : null,
+      epitaph: typeof body.epitaph === "string" ? body.epitaph.trim() || null : null,
+      mote: typeof body.mote === "string" ? body.mote.trim() || null : null,
+      url: photoUrl,
+      url2: typeof body.url2 === "string" ? body.url2.trim() || null : null,
+      sepult,
+      sepulturaId: parsedSepulturaId,
+    });
+
+    return res.status(201).json(fallecido);
+  } catch (error) {
+    console.error("Error al crear fallecido:", error);
+    return res.status(500).json({ ok: false, msg: "No se pudo crear el fallecido" });
   }
 };
 
@@ -344,54 +390,106 @@ export const actualizarFallecidoCloudinary = async (
   req: Request,
   res: Response
 ) => {
-  const body = req.body;
+  const body = req.body ?? {};
   const tipo = req.params.tipo;
   const id = req.params.id;
 
-  // Procesar la carga de la imagen
-  const file: any = req.files?.file;
-  console.log(file);
-
-  const validando = validarExtensionCorte(file);
-  if (!validando) {
-    console.log("llego hasta aqui");
-    res.status(404).json({
-      ok: true,
-      msg: "La extension no es válida",
+  const rawFile = req.files?.file;
+  const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
+  if (!file || !validarExtensionCorte(file)) {
+    return res.status(400).json({
+      ok: false,
+      msg: "La extensión de imagen no es válida",
     });
-  } else {
-    //Cloudinary comprobar path y nombre
-    const tempFilePath: any = req.files?.file;
-    const { secure_url } = await cloudinary.uploader.upload(
-      tempFilePath.tempFilePath
-    );
-    const nombreArchivo = secure_url;
+  }
+  if (!configureCloudinaryIfPresent()) {
+    return res.status(503).json({
+      ok: false,
+      msg: "El almacenamiento de imágenes no está configurado",
+    });
+  }
 
-    actualizarImagenCloudinary(id, tipo, nombreArchivo, body);
-
-    res.json("por fi");
+  try {
+    const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath, {
+      folder: `cementerio/${tipo.toLowerCase()}`,
+    });
+    const safeBody: Record<string, unknown> = {};
+    if (typeof body.name === "string") safeBody.name = body.name.trim() || null;
+    if (typeof body.apellidos === "string") safeBody.apellidos = body.apellidos.trim() || null;
+    await actualizarImagenCloudinary(id, tipo, secure_url, safeBody);
+    return res.json({ ok: true, url: secure_url });
+  } catch (error) {
+    console.error("Error al actualizar imagen en Cloudinary:", error);
+    return res.status(500).json({ ok: false, msg: "No se pudo actualizar la imagen" });
   }
 };
 
 export const putFallecido = async (req: Request, res: Response) => {
-  const { body } = req;
-  const { id } = req.params;
+  const fallecidoId = Number(req.params.id);
+  if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
+    return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
+  }
 
+  const body = req.body ?? {};
   try {
-    const fallecido = await Fallecido.findByPk(id);
+    const fallecido = await Fallecido.findByPk(fallecidoId);
     if (!fallecido) {
       return res.status(404).json({
         ok: false,
-        msg: "No existe ningun fallecido con el id " + id,
+        msg: "No existe ningún fallecido con el id " + fallecidoId,
       });
     }
 
-    await fallecido.update(body);
-    res.json(fallecido);
+    const updates: Record<string, unknown> = {};
+    const textFields = [
+      "name",
+      "apellidos",
+      "nacio",
+      "birthDateIso",
+      "fallecio",
+      "deathDateIso",
+      "age",
+      "epitaph",
+      "mote",
+    ] as const;
+    for (const field of textFields) {
+      if (field in body) {
+        const val = body[field];
+        if (val === null || typeof val === "string") {
+          updates[field] = typeof val === "string" ? val.trim() || null : null;
+        }
+      }
+    }
+    if ("ageYears" in body) {
+      const rawAge = body.ageYears;
+      if (rawAge === null || rawAge === "") {
+        updates.ageYears = null;
+      } else {
+        const parsed = Number(rawAge);
+        if (!Number.isInteger(parsed) || parsed < 0) {
+          return res.status(400).json({ ok: false, msg: "La edad en años debe ser un entero válido" });
+        }
+        updates.ageYears = parsed;
+      }
+    }
+
+    const nextName = "name" in updates ? (updates.name as string | null) : fallecido.name;
+    const nextApellidos =
+      "apellidos" in updates ? (updates.apellidos as string | null) : fallecido.apellidos;
+    if (!nextName?.trim() && !nextApellidos?.trim()) {
+      return res.status(400).json({
+        ok: false,
+        msg: "La ficha debe conservar al menos nombre o apellidos",
+      });
+    }
+
+    await fallecido.update(updates);
+    return res.json({ ok: true, fallecido });
   } catch (error) {
-    console.log(error);
-    res.status(500).json({
-      msg: `Hable con el Administrador`,
+    console.error("Error al actualizar fallecido:", error);
+    return res.status(500).json({
+      ok: false,
+      msg: "No se pudo actualizar el fallecido",
     });
   }
 };
@@ -420,23 +518,37 @@ export const putFallecidoFavorito = async (req: Request, res: Response) => {
 };
 
 export const deleteFallecido = async (req: Request, res: Response) => {
-  const { id } = req.params;
+  const fallecidoId = Number(req.params.id);
+  if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
+    return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
+  }
 
   try {
-    const fallecido = await Fallecido.findByPk(id);
+    const fallecido = await db.transaction(async (transaction) => {
+      const currentFallecido = await Fallecido.findByPk(fallecidoId, { transaction });
+      if (!currentFallecido) return null;
+
+      await Favorito.destroy({
+        where: { fallecidoId },
+        transaction,
+      });
+      await currentFallecido.destroy({ transaction });
+      return currentFallecido;
+    });
+
     if (!fallecido) {
       return res.status(404).json({
         ok: false,
-        msg: "No existe usuario con el ID: " + id,
+        msg: "No existe un fallecido con el ID indicado",
       });
     }
 
-    await fallecido.destroy();
-    res.json(fallecido);
+    return res.json({ ok: true, id: fallecidoId });
   } catch (error) {
-    console.log(error);
-    res.status(500).json({
-      msg: `Hable con el Administrador`,
+    console.error("Error al eliminar fallecido y sus favoritos:", error);
+    return res.status(500).json({
+      ok: false,
+      msg: "No se pudo eliminar el fallecido",
     });
   }
 };

@@ -35,10 +35,26 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteUsuario = exports.actualizarPassword = exports.actualizarAvatar = exports.actualizarUsuario = exports.crearUsuario = exports.obtenerUsuario = exports.obtenerUsuarios = exports.revalidarToken = exports.comprobarLogin = void 0;
+exports.deleteUsuario = exports.actualizarPassword = exports.actualizarAvatar = exports.actualizarUsuario = exports.cerrarSesion = exports.crearUsuario = exports.obtenerUsuario = exports.obtenerUsuarios = exports.revalidarToken = exports.comprobarLogin = void 0;
 const usuario_1 = __importDefault(require("../models/usuario"));
+const perfiles_1 = __importDefault(require("../models/perfiles"));
+const connection_1 = __importDefault(require("../db/connection"));
 const bcrypt = __importStar(require("bcrypt"));
 const jwt_1 = __importDefault(require("../helpers/jwt"));
+const sessionCookie_1 = require("../helpers/sessionCookie");
+const roles_1 = require("../helpers/roles");
+const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
+const cloudinary_1 = require("cloudinary");
+function configureCloudinary() {
+    var _a, _b, _c, _d, _e;
+    const cloudName = (_a = process.env.CLOUD_NAME) === null || _a === void 0 ? void 0 : _a.trim();
+    const apiKey = ((_b = process.env.CLOUD_KEY) === null || _b === void 0 ? void 0 : _b.trim()) || ((_c = process.env.API_KEY) === null || _c === void 0 ? void 0 : _c.trim());
+    const apiSecret = ((_d = process.env.CLOUD_SECRET) === null || _d === void 0 ? void 0 : _d.trim()) || ((_e = process.env.API_SECRET) === null || _e === void 0 ? void 0 : _e.trim());
+    if (!cloudName || !apiKey || !apiSecret)
+        return false;
+    cloudinary_1.v2.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    return true;
+}
 const comprobarLogin = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
     const { email, password } = (_a = req.body) !== null && _a !== void 0 ? _a : {};
@@ -54,13 +70,14 @@ const comprobarLogin = (req, res) => __awaiter(void 0, void 0, void 0, function*
             return res.status(401).json({ ok: false, msg: "Credenciales no válidas" });
         }
         const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        (0, sessionCookie_1.setSessionCookie)(res, token);
         return res.status(200).json({
             ok: true,
             uid: usuario.id,
             name: usuario.usuario,
             email: usuario.email,
             avatar: usuario.avatar,
-            token,
+            rol: usuario.rol,
         });
     }
     catch (error) {
@@ -81,13 +98,14 @@ const revalidarToken = (req, res) => __awaiter(void 0, void 0, void 0, function*
             return res.status(401).json({ ok: false, msg: "Sesión no válida" });
         }
         const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        (0, sessionCookie_1.setSessionCookie)(res, token);
         return res.status(200).json({
             ok: true,
             uid: usuario.id,
             name: usuario.usuario,
             email: usuario.email,
             avatar: usuario.avatar,
-            token,
+            rol: usuario.rol,
         });
     }
     catch (error) {
@@ -128,30 +146,83 @@ const obtenerUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function*
 });
 exports.obtenerUsuario = obtenerUsuario;
 const crearUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _c;
-    const { usuario: nombreUsuario, email, password } = (_c = req.body) !== null && _c !== void 0 ? _c : {};
+    var _c, _d;
+    const body = (_c = req.body) !== null && _c !== void 0 ? _c : {};
+    const { usuario: nombreUsuario, email, password } = body;
     if (typeof nombreUsuario !== "string" ||
         typeof email !== "string" ||
         typeof password !== "string") {
         return res.status(400).json({ ok: false, msg: "Datos de registro no válidos" });
     }
-    try {
-        const usuario = yield usuario_1.default.create({
-            usuario: nombreUsuario.trim(),
-            email: email.trim().toLowerCase(),
-            password: yield bcrypt.hash(password, 10),
-            rol: "rolUsuario",
-            estado: "1",
+    const requestedRole = typeof body.rol === "string" ? body.rol.trim() : "";
+    const isAdminRequest = (0, roles_1.isAdminRole)(requestedRole);
+    const assignedRole = isAdminRequest
+        ? "usuarioAdministrador"
+        : (0, roles_1.isTitularRole)(requestedRole)
+            ? roles_1.ROLE_TITULAR
+            : roles_1.ROLE_USUARIO;
+    const assignedEstado = isAdminRequest ? "0" : "1";
+    let avatarUrl = typeof body.avatar === "string" && /^https:\/\//i.test(body.avatar.trim())
+        ? body.avatar.trim()
+        : null;
+    const rawFile = (_d = req.files) === null || _d === void 0 ? void 0 : _d.file;
+    const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
+    if (file) {
+        if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
+            return res.status(400).json({ ok: false, msg: "La extensión de la imagen no es válida" });
+        }
+        if (!configureCloudinary()) {
+            return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+        }
+        const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath, {
+            folder: "cementerio/usuarios",
         });
-        const token = yield (0, jwt_1.default)(usuario.id, usuario.usuario, usuario.email, usuario.avatar || "");
+        avatarUrl = secure_url;
+    }
+    const birthDateRaw = typeof body.nacimiento === "string" ? body.nacimiento.trim() : "";
+    const parsedBirthDate = birthDateRaw ? new Date(birthDateRaw) : null;
+    const nacimiento = parsedBirthDate && !Number.isNaN(parsedBirthDate.getTime()) ? parsedBirthDate : null;
+    try {
+        const hashedPassword = yield bcrypt.hash(password, 10);
+        const created = yield connection_1.default.transaction((transaction) => __awaiter(void 0, void 0, void 0, function* () {
+            const usuario = yield usuario_1.default.create({
+                usuario: nombreUsuario.trim(),
+                email: email.trim().toLowerCase(),
+                password: hashedPassword,
+                rol: assignedRole,
+                estado: assignedEstado,
+                avatar: avatarUrl,
+            }, { transaction });
+            yield perfiles_1.default.create({
+                usuarioId: usuario.id,
+                nombreUsuario: usuario.usuario,
+                rol: assignedRole,
+                estado: assignedEstado,
+                avatar: avatarUrl,
+                nombre: typeof body.nombre === "string" ? body.nombre.trim() || null : null,
+                apellidos: typeof body.apellidos === "string" ? body.apellidos.trim() || null : null,
+                identidad: typeof body.identidad === "string" ? body.identidad.trim() || null : null,
+                nacimiento,
+                direccion: typeof body.direccion === "string" ? body.direccion.trim() || null : null,
+                genero: typeof body.genero === "string" ? body.genero.trim() || null : null,
+            }, { transaction });
+            return usuario;
+        }));
+        if (assignedEstado === "1") {
+            const token = yield (0, jwt_1.default)(created.id, created.usuario, created.email, created.avatar || "");
+            (0, sessionCookie_1.setSessionCookie)(res, token);
+        }
         return res.status(201).json({
             ok: true,
-            msg: "Usuario creado con éxito",
-            uid: usuario.id,
-            name: usuario.usuario,
-            email: usuario.email,
-            avatar: usuario.avatar,
-            token,
+            pendingApproval: isAdminRequest,
+            msg: isAdminRequest
+                ? "Solicitud de cuenta de administrador registrada. Queda pendiente de activación por un administrador."
+                : "Usuario creado con éxito",
+            uid: created.id,
+            name: created.usuario,
+            email: created.email,
+            avatar: created.avatar,
+            rol: created.rol,
         });
     }
     catch (error) {
@@ -163,6 +234,11 @@ const crearUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* (
     }
 });
 exports.crearUsuario = crearUsuario;
+const cerrarSesion = (_req, res) => {
+    (0, sessionCookie_1.clearSessionCookie)(res);
+    return res.status(200).json({ ok: true });
+};
+exports.cerrarSesion = cerrarSesion;
 const actualizarUsuario = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { id } = req.params;
     try {
@@ -193,9 +269,9 @@ const actualizarUsuario = (req, res) => __awaiter(void 0, void 0, void 0, functi
 });
 exports.actualizarUsuario = actualizarUsuario;
 const actualizarAvatar = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _d, _e;
-    const userId = (_d = req.user) === null || _d === void 0 ? void 0 : _d.id;
-    const { avatar } = (_e = req.body) !== null && _e !== void 0 ? _e : {};
+    var _e, _f;
+    const userId = (_e = req.user) === null || _e === void 0 ? void 0 : _e.id;
+    const { avatar } = (_f = req.body) !== null && _f !== void 0 ? _f : {};
     if (!userId || typeof avatar !== "string") {
         return res.status(400).json({ ok: false, msg: "Avatar no válido" });
     }
@@ -214,9 +290,9 @@ const actualizarAvatar = (req, res) => __awaiter(void 0, void 0, void 0, functio
 });
 exports.actualizarAvatar = actualizarAvatar;
 const actualizarPassword = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _f, _g;
-    const userId = (_f = req.user) === null || _f === void 0 ? void 0 : _f.id;
-    const { password } = (_g = req.body) !== null && _g !== void 0 ? _g : {};
+    var _g, _h;
+    const userId = (_g = req.user) === null || _g === void 0 ? void 0 : _g.id;
+    const { password } = (_h = req.body) !== null && _h !== void 0 ? _h : {};
     if (!userId || typeof password !== "string") {
         return res.status(400).json({ ok: false, msg: "Contraseña no válida" });
     }

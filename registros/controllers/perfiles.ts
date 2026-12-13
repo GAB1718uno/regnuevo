@@ -3,6 +3,15 @@ import { v2 as cloudinary } from 'cloudinary'
 import { validarExtensionCorte } from '../helpers/validarExtensionCorte';
 import Perfil from '../models/perfiles';
 
+function configureCloudinary(): boolean {
+    const cloudName = process.env.CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUD_KEY?.trim() || process.env.API_KEY?.trim();
+    const apiSecret = process.env.CLOUD_SECRET?.trim() || process.env.API_SECRET?.trim();
+    if (!cloudName || !apiKey || !apiSecret) return false;
+    cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    return true;
+}
+
 type ProfileData = {
     nombreUsuario?: string;
     nombre?: string;
@@ -83,6 +92,9 @@ export const actualizarPerfilCloudinary = async (req: Request, res: Response) =>
             if (!validarExtensionCorte(file)) {
                 return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
             }
+            if (!configureCloudinary()) {
+                return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+            }
             const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath);
             profileData.avatar = secure_url;
         }
@@ -118,6 +130,9 @@ export const crearPerfilCloudinary = async (req: Request, res: Response) => {
         if (file) {
             if (!validarExtensionCorte(file)) {
                 return res.status(400).json({ ok: false, msg: "La imagen no es válida" });
+            }
+            if (!configureCloudinary()) {
+                return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
             }
             const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath);
             profileData.avatar = secure_url;

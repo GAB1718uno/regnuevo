@@ -1,11 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import Usuario from "../models/usuario";
+import { getSessionToken } from "../helpers/sessionCookie";
 
 export const validarJWT = async (req: Request, res: Response, next: NextFunction) => {
-  const authorization = req.get("authorization");
-  const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  const token = bearerToken || req.get("x-token");
+  const token = getSessionToken(req.headers.cookie);
 
   if (!token) {
     return res.status(401).json({ ok: false, msg: "No autenticado" });

@@ -1,7 +1,22 @@
 import { Request, Response } from 'express';
 import Usuario from '../models/usuario';
+import Perfil from '../models/perfiles';
+import db from '../db/connection';
 import * as bcrypt from 'bcrypt'
 import generarJwt from '../helpers/jwt';
+import { clearSessionCookie, setSessionCookie } from '../helpers/sessionCookie';
+import { isAdminRole, isTitularRole, ROLE_TITULAR, ROLE_USUARIO } from '../helpers/roles';
+import { validarExtensionCorte } from '../helpers/validarExtensionCorte';
+import { v2 as cloudinary } from 'cloudinary';
+
+function configureCloudinary(): boolean {
+    const cloudName = process.env.CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUD_KEY?.trim() || process.env.API_KEY?.trim();
+    const apiSecret = process.env.CLOUD_SECRET?.trim() || process.env.API_SECRET?.trim();
+    if (!cloudName || !apiKey || !apiSecret) return false;
+    cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    return true;
+}
 
 export const comprobarLogin = async (req:Request, res:Response) => {
     const { email, password } = req.body ?? {};
@@ -25,6 +40,7 @@ export const comprobarLogin = async (req:Request, res:Response) => {
             usuario.email!,
             usuario.avatar || ""
         );
+        setSessionCookie(res, token);
 
         return res.status(200).json({
             ok: true,
@@ -32,7 +48,7 @@ export const comprobarLogin = async (req:Request, res:Response) => {
             name: usuario.usuario,
             email: usuario.email,
             avatar: usuario.avatar,
-            token,
+            rol: usuario.rol,
         });
     } catch (error) {
         console.error("Error al autenticar usuario:", error);
@@ -59,6 +75,7 @@ export const revalidarToken = async (req: Request, res: Response) => {
             usuario.email!,
             usuario.avatar || ""
         );
+        setSessionCookie(res, token);
 
         return res.status(200).json({
             ok: true,
@@ -66,7 +83,7 @@ export const revalidarToken = async (req: Request, res: Response) => {
             name: usuario.usuario,
             email: usuario.email,
             avatar: usuario.avatar,
-            token,
+            rol: usuario.rol,
         });
     } catch (error) {
         console.error("Error al renovar sesión:", error);
@@ -119,7 +136,8 @@ export const obtenerUsuario = async (req: Request, res: Response) => {
 }
 
 export const crearUsuario = async (req: Request, res: Response) => {
-    const { usuario: nombreUsuario, email, password } = req.body ?? {};
+    const body = req.body ?? {};
+    const { usuario: nombreUsuario, email, password } = body;
     if (
         typeof nombreUsuario !== "string" ||
         typeof email !== "string" ||
@@ -128,29 +146,96 @@ export const crearUsuario = async (req: Request, res: Response) => {
         return res.status(400).json({ ok: false, msg: "Datos de registro no válidos" });
     }
 
-    try {
-        const usuario = await Usuario.create({
-            usuario: nombreUsuario.trim(),
-            email: email.trim().toLowerCase(),
-            password: await bcrypt.hash(password, 10),
-            rol: "rolUsuario",
-            estado: "1",
+    const requestedRole = typeof body.rol === "string" ? body.rol.trim() : "";
+    const isAdminRequest = isAdminRole(requestedRole);
+    const assignedRole = isAdminRequest
+        ? "usuarioAdministrador"
+        : isTitularRole(requestedRole)
+            ? ROLE_TITULAR
+            : ROLE_USUARIO;
+    const assignedEstado = isAdminRequest ? "0" : "1";
+
+    let avatarUrl: string | null =
+        typeof body.avatar === "string" && /^https:\/\//i.test(body.avatar.trim())
+            ? body.avatar.trim()
+            : null;
+
+    const rawFile = req.files?.file;
+    const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
+    if (file) {
+        if (!validarExtensionCorte(file)) {
+            return res.status(400).json({ ok: false, msg: "La extensión de la imagen no es válida" });
+        }
+        if (!configureCloudinary()) {
+            return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+        }
+        const { secure_url } = await cloudinary.uploader.upload(file.tempFilePath, {
+            folder: "cementerio/usuarios",
         });
-        const token = await generarJwt(
-            usuario.id!,
-            usuario.usuario!,
-            usuario.email!,
-            usuario.avatar || ""
-        );
+        avatarUrl = secure_url;
+    }
+
+    const birthDateRaw = typeof body.nacimiento === "string" ? body.nacimiento.trim() : "";
+    const parsedBirthDate = birthDateRaw ? new Date(birthDateRaw) : null;
+    const nacimiento =
+        parsedBirthDate && !Number.isNaN(parsedBirthDate.getTime()) ? parsedBirthDate : null;
+
+    try {
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const created = await db.transaction(async (transaction) => {
+            const usuario = await Usuario.create(
+                {
+                    usuario: nombreUsuario.trim(),
+                    email: email.trim().toLowerCase(),
+                    password: hashedPassword,
+                    rol: assignedRole,
+                    estado: assignedEstado,
+                    avatar: avatarUrl,
+                },
+                { transaction }
+            );
+
+            await Perfil.create(
+                {
+                    usuarioId: usuario.id,
+                    nombreUsuario: usuario.usuario,
+                    rol: assignedRole,
+                    estado: assignedEstado,
+                    avatar: avatarUrl,
+                    nombre: typeof body.nombre === "string" ? body.nombre.trim() || null : null,
+                    apellidos: typeof body.apellidos === "string" ? body.apellidos.trim() || null : null,
+                    identidad: typeof body.identidad === "string" ? body.identidad.trim() || null : null,
+                    nacimiento,
+                    direccion: typeof body.direccion === "string" ? body.direccion.trim() || null : null,
+                    genero: typeof body.genero === "string" ? body.genero.trim() || null : null,
+                },
+                { transaction }
+            );
+
+            return usuario;
+        });
+
+        if (assignedEstado === "1") {
+            const token = await generarJwt(
+                created.id!,
+                created.usuario!,
+                created.email!,
+                created.avatar || ""
+            );
+            setSessionCookie(res, token);
+        }
 
         return res.status(201).json({
             ok: true,
-            msg: "Usuario creado con éxito",
-            uid: usuario.id,
-            name: usuario.usuario,
-            email: usuario.email,
-            avatar: usuario.avatar,
-            token,
+            pendingApproval: isAdminRequest,
+            msg: isAdminRequest
+                ? "Solicitud de cuenta de administrador registrada. Queda pendiente de activación por un administrador."
+                : "Usuario creado con éxito",
+            uid: created.id,
+            name: created.usuario,
+            email: created.email,
+            avatar: created.avatar,
+            rol: created.rol,
         });
     } catch (error) {
         console.error("Error al crear usuario:", error);
@@ -160,6 +245,11 @@ export const crearUsuario = async (req: Request, res: Response) => {
         });
     }
 }
+
+export const cerrarSesion = (_req: Request, res: Response) => {
+    clearSessionCookie(res);
+    return res.status(200).json({ ok: true });
+};
 
 export const actualizarUsuario = async (req: Request, res: Response) => {
     const { id } = req.params;

@@ -45,17 +45,20 @@ const uploads_1 = __importDefault(require("../models/uploads"));
 const cloudinary_1 = require("cloudinary");
 const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
 const sepultura_1 = __importDefault(require("../models/sepultura"));
-/* cloudinary.config({
-    cloud_name: process.env.CLOUD_NAME,
-    api_key: process.env.CLOUD_KEY,
-    api_secret: process.env.CLOUD_SECRET,
-  }); */
-cloudinary_1.v2.config({
-    cloud_name: 'ddxm1pvmd',
-    api_key: '934857619637733',
-    api_secret: 'XXiAdEkOs6933Qgm-whY52pwNyc'
-});
-//cloudinary.config(process.env.CLOUDINARY_URL!)
+function configureCloudinary() {
+    var _a, _b, _c;
+    const cloudName = (_a = process.env.CLOUD_NAME) === null || _a === void 0 ? void 0 : _a.trim();
+    const apiKey = (_b = process.env.CLOUD_KEY) === null || _b === void 0 ? void 0 : _b.trim();
+    const apiSecret = (_c = process.env.CLOUD_SECRET) === null || _c === void 0 ? void 0 : _c.trim();
+    if (!cloudName || !apiKey || !apiSecret)
+        return false;
+    cloudinary_1.v2.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+    });
+    return true;
+}
 const crearFile = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const body = req.body;
     const tipo = req.params.tipo.toLowerCase();
@@ -147,6 +150,12 @@ const crearFile = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
 exports.crearFile = crearFile;
 const crearFileCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
+    if (!configureCloudinary()) {
+        return res.status(503).json({
+            ok: false,
+            msg: "El servicio de almacenamiento no está configurado",
+        });
+    }
     const body = req.body;
     const tipo = req.params.tipo;
     // Procesar la carga de la imagen
@@ -237,6 +246,12 @@ const actualizarFile = (req, res) => {
 exports.actualizarFile = actualizarFile;
 const actualizarFileCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _c, _d;
+    if (!configureCloudinary()) {
+        return res.status(503).json({
+            ok: false,
+            msg: "El servicio de almacenamiento no está configurado",
+        });
+    }
     const body = req.body;
     const tipo = req.params.tipo;
     const id = req.params.id;

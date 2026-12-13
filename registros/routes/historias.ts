@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { crearHistoriaCloudinary, getHistoriaPorFallecido } from "../controllers/historias";
-import { validarAdmin } from "../middlewares/validarAdmin";
+import { validarTitularDeFallecido } from "../middlewares/validarAdminOTitular";
 import { validarJWT } from "../middlewares/validarJWT";
 
 const router = Router();
 
-router.post('/', validarJWT, validarAdmin, crearHistoriaCloudinary)
+router.post('/', validarJWT, validarTitularDeFallecido("body", "fallecidoId"), crearHistoriaCloudinary)
 
 router.get('/:fallecidoId', getHistoriaPorFallecido)
 

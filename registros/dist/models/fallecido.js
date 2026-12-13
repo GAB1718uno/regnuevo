@@ -13,11 +13,11 @@ const Fallecido = connection_1.default.define('Fallecido', {
     },
     name: {
         type: sequelize_1.DataTypes.STRING,
-        allowNull: false,
+        allowNull: true,
     },
     apellidos: {
         type: sequelize_1.DataTypes.STRING,
-        allowNull: false,
+        allowNull: true,
     },
     nacio: {
         type: sequelize_1.DataTypes.STRING,
@@ -36,6 +36,34 @@ const Fallecido = connection_1.default.define('Fallecido', {
     },
     sepult: {
         type: sequelize_1.DataTypes.STRING,
+    },
+    birthDateIso: {
+        type: sequelize_1.DataTypes.STRING(10),
+        allowNull: true,
+    },
+    deathDateIso: {
+        type: sequelize_1.DataTypes.STRING(10),
+        allowNull: true,
+    },
+    age: {
+        type: sequelize_1.DataTypes.STRING,
+        allowNull: true,
+    },
+    ageYears: {
+        type: sequelize_1.DataTypes.INTEGER,
+        allowNull: true,
+    },
+    epitaph: {
+        type: sequelize_1.DataTypes.TEXT,
+        allowNull: true,
+    },
+    orderIndex: {
+        type: sequelize_1.DataTypes.INTEGER,
+        allowNull: true,
+    },
+    capturaId: {
+        type: sequelize_1.DataTypes.INTEGER,
+        allowNull: true,
     },
     favorito: {
         type: sequelize_1.DataTypes.TINYINT,

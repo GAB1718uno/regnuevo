@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { crearComentarios, obtenerComentarioIndividual, obtenerComentarios, deleteComentario, borrarTodosComentarios } from '../controllers/comentarios';
-import { validarAdmin } from "../middlewares/validarAdmin";
+import { validarTitularDeFallecido } from "../middlewares/validarAdminOTitular";
 import { validarJWT } from "../middlewares/validarJWT";
 
 const router = Router();
@@ -19,7 +19,7 @@ router.get('/:fallecidoId', obtenerComentarioIndividual)
 
 router.post('/', validarJWT, crearComentarios)
 
-router.delete('/:fallecidoId', validarJWT, validarAdmin, borrarTodosComentarios)
+router.delete('/:fallecidoId', validarJWT, validarTitularDeFallecido("param", "fallecidoId"), borrarTodosComentarios)
 
 router.delete('/:id/usuario', validarJWT, deleteComentario)
 

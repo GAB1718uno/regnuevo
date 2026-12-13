@@ -16,6 +16,9 @@ exports.deleteFallecido = exports.putFallecidoFavorito = exports.putFallecido = 
 const sequelize_1 = require("sequelize");
 const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
 const fallecido_1 = __importDefault(require("../models/fallecido"));
+const favoritos_1 = __importDefault(require("../models/favoritos"));
+const sepultura_1 = __importDefault(require("../models/sepultura"));
+const connection_1 = __importDefault(require("../db/connection"));
 const cloudinary_1 = require("cloudinary");
 const actualizar_imagen_cloudinary_1 = __importDefault(require("../helpers/actualizar-imagen-cloudinary"));
 const obtenerFallecidosPorSepulturaReserva = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -211,40 +214,80 @@ const getFallecido = (req, res) => __awaiter(void 0, void 0, void 0, function* (
     res.json(fallecidos);
 });
 exports.getFallecido = getFallecido;
+function configureCloudinaryIfPresent() {
+    var _a, _b, _c, _d, _e;
+    const cloudName = (_a = process.env.CLOUD_NAME) === null || _a === void 0 ? void 0 : _a.trim();
+    const apiKey = ((_b = process.env.CLOUD_KEY) === null || _b === void 0 ? void 0 : _b.trim()) || ((_c = process.env.API_KEY) === null || _c === void 0 ? void 0 : _c.trim());
+    const apiSecret = ((_d = process.env.CLOUD_SECRET) === null || _d === void 0 ? void 0 : _d.trim()) || ((_e = process.env.API_SECRET) === null || _e === void 0 ? void 0 : _e.trim());
+    if (!cloudName || !apiKey || !apiSecret)
+        return false;
+    cloudinary_1.v2.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    return true;
+}
 const crearFallecidoCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a, _b;
-    const body = req.body;
-    const tipo = "fallecidos";
-    // Procesar la carga de la imagen
-    const file = (_a = req.files) === null || _a === void 0 ? void 0 : _a.file;
-    console.log("Archivos recibidos:", JSON.stringify(req.files, null, 2));
-    const validando = (0, validarExtensionCorte_1.validarExtensionCorte)(file);
-    if (!validando) {
-        console.log("llego hasta aqui");
-        res.status(404).json({
-            ok: false,
-            msg: "La extension no es válida",
-        });
+    const body = (_a = req.body) !== null && _a !== void 0 ? _a : {};
+    const name = typeof body.name === "string" ? body.name.trim() || null : null;
+    const apellidos = typeof body.apellidos === "string" ? body.apellidos.trim() || null : null;
+    if (!name && !apellidos) {
+        return res.status(400).json({ ok: false, msg: "Debe indicar al menos nombre o apellidos" });
     }
-    else {
-        try {
-            console.log("Aqui estamos para ver que pasa: " + validando);
-            //Cloudinary comprobar path y nombre
-            const tempFilePath = (_b = req.files) === null || _b === void 0 ? void 0 : _b.file;
-            console.log(tempFilePath.tempFilePath);
-            const { secure_url } = yield cloudinary_1.v2.uploader.upload(tempFilePath.tempFilePath);
-            body.url = secure_url;
-            const fallecido = fallecido_1.default.build(body);
-            yield fallecido.save();
-            console.log("Fallecido creado en base de datos y archivo en Cloudinary");
-            res.json(fallecido);
-        }
-        catch (error) {
-            console.log(error);
-            res.status(500).json({
-                msg: `Hable con el Administrador`,
+    const rawFile = (_b = req.files) === null || _b === void 0 ? void 0 : _b.file;
+    const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
+    try {
+        let photoUrl = typeof body.url === "string" ? body.url.trim() || null : null;
+        if (file) {
+            if (!(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
+                return res.status(400).json({ ok: false, msg: "La extensión de imagen no es válida" });
+            }
+            if (!configureCloudinaryIfPresent()) {
+                return res.status(503).json({ ok: false, msg: "El almacenamiento de imágenes no está configurado" });
+            }
+            const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath, {
+                folder: "cementerio/fallecidos",
             });
+            photoUrl = secure_url;
         }
+        const parsedSepulturaId = body.sepulturaId !== undefined && body.sepulturaId !== null && String(body.sepulturaId).trim() !== ""
+            ? Number(body.sepulturaId)
+            : null;
+        if (parsedSepulturaId !== null && (!Number.isSafeInteger(parsedSepulturaId) || parsedSepulturaId <= 0)) {
+            return res.status(400).json({ ok: false, msg: "Identificador de sepultura no válido" });
+        }
+        let sepult = typeof body.sepult === "string" ? body.sepult.trim() || null : null;
+        if (parsedSepulturaId && !sepult) {
+            const sepultura = yield sepultura_1.default.findByPk(parsedSepulturaId, {
+                attributes: ["id", "calle", "numero"],
+            });
+            if (sepultura) {
+                sepult = [sepultura.calle, sepultura.numero].filter(Boolean).join(", ") || null;
+            }
+        }
+        const rawAgeYears = body.ageYears;
+        const ageYears = rawAgeYears !== undefined && rawAgeYears !== null && String(rawAgeYears).trim() !== ""
+            ? Number(rawAgeYears)
+            : null;
+        const fallecido = yield fallecido_1.default.create({
+            name,
+            apellidos,
+            nacio: typeof body.nacio === "string" ? body.nacio.trim() || null : null,
+            birthDateIso: typeof body.birthDateIso === "string" ? body.birthDateIso.trim() || null : null,
+            fallecio: typeof body.fallecio === "string" ? body.fallecio.trim() || null : null,
+            deathDateIso: typeof body.deathDateIso === "string" ? body.deathDateIso.trim() || null : null,
+            age: typeof body.age === "string" ? body.age.trim() || null : null,
+            ageYears: ageYears !== null && Number.isInteger(ageYears) && ageYears >= 0 ? ageYears : null,
+            epitaph: typeof body.epitaph === "string" ? body.epitaph.trim() || null : null,
+            mote: typeof body.mote === "string" ? body.mote.trim() || null : null,
+            url: photoUrl,
+            url2: typeof body.url2 === "string" ? body.url2.trim() || null : null,
+            sepult,
+            sepulturaId: parsedSepulturaId,
+        });
+        return res.status(201).json(fallecido);
+    }
+    catch (error) {
+        console.error("Error al crear fallecido:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo crear el fallecido" });
     }
 });
 exports.crearFallecidoCloudinary = crearFallecidoCloudinary;
@@ -289,48 +332,105 @@ const actulizarFallecidoFavorito = (req, res) => __awaiter(void 0, void 0, void 
 exports.actulizarFallecidoFavorito = actulizarFallecidoFavorito;
 const actualizarFallecidoCloudinary = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _c, _d;
-    const body = req.body;
+    const body = (_c = req.body) !== null && _c !== void 0 ? _c : {};
     const tipo = req.params.tipo;
     const id = req.params.id;
-    // Procesar la carga de la imagen
-    const file = (_c = req.files) === null || _c === void 0 ? void 0 : _c.file;
-    console.log(file);
-    const validando = (0, validarExtensionCorte_1.validarExtensionCorte)(file);
-    if (!validando) {
-        console.log("llego hasta aqui");
-        res.status(404).json({
-            ok: true,
-            msg: "La extension no es válida",
+    const rawFile = (_d = req.files) === null || _d === void 0 ? void 0 : _d.file;
+    const file = Array.isArray(rawFile) ? rawFile[0] : rawFile;
+    if (!file || !(0, validarExtensionCorte_1.validarExtensionCorte)(file)) {
+        return res.status(400).json({
+            ok: false,
+            msg: "La extensión de imagen no es válida",
         });
     }
-    else {
-        //Cloudinary comprobar path y nombre
-        const tempFilePath = (_d = req.files) === null || _d === void 0 ? void 0 : _d.file;
-        const { secure_url } = yield cloudinary_1.v2.uploader.upload(tempFilePath.tempFilePath);
-        const nombreArchivo = secure_url;
-        (0, actualizar_imagen_cloudinary_1.default)(id, tipo, nombreArchivo, body);
-        res.json("por fi");
+    if (!configureCloudinaryIfPresent()) {
+        return res.status(503).json({
+            ok: false,
+            msg: "El almacenamiento de imágenes no está configurado",
+        });
+    }
+    try {
+        const { secure_url } = yield cloudinary_1.v2.uploader.upload(file.tempFilePath, {
+            folder: `cementerio/${tipo.toLowerCase()}`,
+        });
+        const safeBody = {};
+        if (typeof body.name === "string")
+            safeBody.name = body.name.trim() || null;
+        if (typeof body.apellidos === "string")
+            safeBody.apellidos = body.apellidos.trim() || null;
+        yield (0, actualizar_imagen_cloudinary_1.default)(id, tipo, secure_url, safeBody);
+        return res.json({ ok: true, url: secure_url });
+    }
+    catch (error) {
+        console.error("Error al actualizar imagen en Cloudinary:", error);
+        return res.status(500).json({ ok: false, msg: "No se pudo actualizar la imagen" });
     }
 });
 exports.actualizarFallecidoCloudinary = actualizarFallecidoCloudinary;
 const putFallecido = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { body } = req;
-    const { id } = req.params;
+    var _e;
+    const fallecidoId = Number(req.params.id);
+    if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
+        return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
+    }
+    const body = (_e = req.body) !== null && _e !== void 0 ? _e : {};
     try {
-        const fallecido = yield fallecido_1.default.findByPk(id);
+        const fallecido = yield fallecido_1.default.findByPk(fallecidoId);
         if (!fallecido) {
             return res.status(404).json({
                 ok: false,
-                msg: "No existe ningun fallecido con el id " + id,
+                msg: "No existe ningún fallecido con el id " + fallecidoId,
             });
         }
-        yield fallecido.update(body);
-        res.json(fallecido);
+        const updates = {};
+        const textFields = [
+            "name",
+            "apellidos",
+            "nacio",
+            "birthDateIso",
+            "fallecio",
+            "deathDateIso",
+            "age",
+            "epitaph",
+            "mote",
+        ];
+        for (const field of textFields) {
+            if (field in body) {
+                const val = body[field];
+                if (val === null || typeof val === "string") {
+                    updates[field] = typeof val === "string" ? val.trim() || null : null;
+                }
+            }
+        }
+        if ("ageYears" in body) {
+            const rawAge = body.ageYears;
+            if (rawAge === null || rawAge === "") {
+                updates.ageYears = null;
+            }
+            else {
+                const parsed = Number(rawAge);
+                if (!Number.isInteger(parsed) || parsed < 0) {
+                    return res.status(400).json({ ok: false, msg: "La edad en años debe ser un entero válido" });
+                }
+                updates.ageYears = parsed;
+            }
+        }
+        const nextName = "name" in updates ? updates.name : fallecido.name;
+        const nextApellidos = "apellidos" in updates ? updates.apellidos : fallecido.apellidos;
+        if (!(nextName === null || nextName === void 0 ? void 0 : nextName.trim()) && !(nextApellidos === null || nextApellidos === void 0 ? void 0 : nextApellidos.trim())) {
+            return res.status(400).json({
+                ok: false,
+                msg: "La ficha debe conservar al menos nombre o apellidos",
+            });
+        }
+        yield fallecido.update(updates);
+        return res.json({ ok: true, fallecido });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
+        console.error("Error al actualizar fallecido:", error);
+        return res.status(500).json({
+            ok: false,
+            msg: "No se pudo actualizar el fallecido",
         });
     }
 });
@@ -358,22 +458,35 @@ const putFallecidoFavorito = (req, res) => __awaiter(void 0, void 0, void 0, fun
 });
 exports.putFallecidoFavorito = putFallecidoFavorito;
 const deleteFallecido = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const { id } = req.params;
+    const fallecidoId = Number(req.params.id);
+    if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
+        return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
+    }
     try {
-        const fallecido = yield fallecido_1.default.findByPk(id);
+        const fallecido = yield connection_1.default.transaction((transaction) => __awaiter(void 0, void 0, void 0, function* () {
+            const currentFallecido = yield fallecido_1.default.findByPk(fallecidoId, { transaction });
+            if (!currentFallecido)
+                return null;
+            yield favoritos_1.default.destroy({
+                where: { fallecidoId },
+                transaction,
+            });
+            yield currentFallecido.destroy({ transaction });
+            return currentFallecido;
+        }));
         if (!fallecido) {
             return res.status(404).json({
                 ok: false,
-                msg: "No existe usuario con el ID: " + id,
+                msg: "No existe un fallecido con el ID indicado",
             });
         }
-        yield fallecido.destroy();
-        res.json(fallecido);
+        return res.json({ ok: true, id: fallecidoId });
     }
     catch (error) {
-        console.log(error);
-        res.status(500).json({
-            msg: `Hable con el Administrador`,
+        console.error("Error al eliminar fallecido y sus favoritos:", error);
+        return res.status(500).json({
+            ok: false,
+            msg: "No se pudo eliminar el fallecido",
         });
     }
 });

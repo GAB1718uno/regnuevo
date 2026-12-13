@@ -9,17 +9,19 @@ import { v2 as cloudinary } from 'cloudinary'
 import { validarExtensionCorte } from "../helpers/validarExtensionCorte";
 import Sepultura from '../models/sepultura';
   
-/* cloudinary.config({
-    cloud_name: process.env.CLOUD_NAME,
-    api_key: process.env.CLOUD_KEY,
-    api_secret: process.env.CLOUD_SECRET,
-  }); */
-  cloudinary.config({ 
-    cloud_name: 'ddxm1pvmd', 
-    api_key: '934857619637733', 
-    api_secret: 'XXiAdEkOs6933Qgm-whY52pwNyc' 
-  });
-//cloudinary.config(process.env.CLOUDINARY_URL!)
+function configureCloudinary(): boolean {
+    const cloudName = process.env.CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUD_KEY?.trim();
+    const apiSecret = process.env.CLOUD_SECRET?.trim();
+    if (!cloudName || !apiKey || !apiSecret) return false;
+
+    cloudinary.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+    });
+    return true;
+}
 
 
 
@@ -134,6 +136,12 @@ export const crearFile = async (req: Request, res: Response) => {
 }
 
 export const crearFileCloudinary = async (req: Request, res: Response) => {
+    if (!configureCloudinary()) {
+        return res.status(503).json({
+            ok: false,
+            msg: "El servicio de almacenamiento no está configurado",
+        });
+    }
 
     const body = req.body
     const tipo = req.params.tipo;
@@ -250,6 +258,13 @@ export const actualizarFile = (req: Request, res: Response) => {
 }
 
 export const actualizarFileCloudinary = async (req: Request, res: Response) => {
+    if (!configureCloudinary()) {
+        return res.status(503).json({
+            ok: false,
+            msg: "El servicio de almacenamiento no está configurado",
+        });
+    }
+
     const body = req.body
     const tipo = req.params.tipo;
     const id = req.params.id;

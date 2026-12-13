@@ -1,54 +1,51 @@
 import { Request, Response } from 'express';
 import Favorito from "../models/favoritos";
-import Fallecido from "../models/fallecido"; // Importa el modelo de fallecidos
+import Fallecido from "../models/fallecido";
 
+export const actualizarFavorito = async (req: Request, res: Response) => {
+  const userId = Number(req.user?.id);
+  const fallecidoId = Number(req.params.fallecidoId);
+  const favorito = req.body?.favorito;
 
-interface FavoritoParams {
-  userId: string;
-  fallecidoId: string;
-}
-
-// Importa también el modelo o función que actualice el estado del fallecido en la tabla "fallecidos"
-
-export const crearFavoritos = async (req: Request, res: Response) => {
-  const userId = req.user?.id; // Obtén el userId del token JWT
-  const { fallecidoId } = req.params;
-
-  if (!userId) {
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
     return res.status(401).json({ ok: false, msg: "Usuario no autenticado" });
+  }
+  if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
+    return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
+  }
+  if (typeof favorito !== "boolean") {
+    return res.status(400).json({ ok: false, msg: "El estado favorito debe ser booleano" });
   }
 
   try {
-    // Busca el fallecido en la base de datos
     const fallecido = await Fallecido.findByPk(fallecidoId);
     if (!fallecido) {
       return res.status(404).json({ ok: false, msg: "Fallecido no encontrado" });
     }
 
-    // Verifica si el favorito ya existe
     const favoritoExistente = await Favorito.findOne({ where: { userId, fallecidoId } });
 
-    if (favoritoExistente) {
-      await favoritoExistente.destroy();
-      return res.json({ ok: true, msg: "Eliminado de favoritos", favorito: false });
-    } else {
+    if (favorito && !favoritoExistente) {
       await Favorito.create({ userId, fallecidoId });
-      return res.json({ ok: true, msg: "Agregado a favoritos", favorito: true });
+    } else if (!favorito && favoritoExistente) {
+      await favoritoExistente.destroy();
     }
+
+    return res.json({
+      ok: true,
+      msg: favorito ? "Agregado a favoritos" : "Eliminado de favoritos",
+      favorito,
+    });
   } catch (error) {
-    console.error("Error en toggleFavorito:", error);
-    res.status(500).json({ ok: false, msg: "Error en el servidor" });
+    console.error("Error al actualizar favorito:", error);
+    return res.status(500).json({ ok: false, msg: "Error en el servidor" });
   }
 };
 
-
-
-
-
 export const obtenerFavoritos = async (req: Request, res: Response) => {
-  const userId = req.user?.id; // Asegúrate de que validarJwt asigna req.uid
+  const userId = req.user?.id;
   if (!userId) {
-    return res.status(401).json({ msg: "No autenticado" });
+    return res.status(401).json({ ok: false, msg: "No autenticado" });
   }
 
   try {
@@ -60,11 +57,13 @@ export const obtenerFavoritos = async (req: Request, res: Response) => {
       }],
     });
 
-    // Ahora TypeScript sabe que cada favorito puede tener la propiedad "fallecido"
-    const fallecidosFavoritos = favoritos.map((fav) => fav.fallecido);
-    res.json(fallecidosFavoritos);
+    const fallecidosFavoritos = favoritos.flatMap((fav) => {
+      if (!fav.fallecido) return [];
+      return [{ ...fav.fallecido.toJSON(), favorito: 1 }];
+    });
+    return res.json(fallecidosFavoritos);
   } catch (error) {
     console.error("Error al obtener favoritos:", error);
-    res.status(500).json({ msg: "Error en el servidor" });
+    return res.status(500).json({ ok: false, msg: "Error en el servidor" });
   }
 };

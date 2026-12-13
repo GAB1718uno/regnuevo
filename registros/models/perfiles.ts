@@ -9,7 +9,7 @@ export interface IPerfil extends Model {
   apellidos?: string,
   identidad?: string,
   nacimiento?: Date,
-  dirección?: string,
+  direccion?: string,
   genero?: string,
   createdAt?:string,
   updateAt?: string

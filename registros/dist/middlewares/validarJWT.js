@@ -15,11 +15,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.validarJWT = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const usuario_1 = __importDefault(require("../models/usuario"));
+const sessionCookie_1 = require("../helpers/sessionCookie");
 const validarJWT = (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
-    const authorization = req.get("authorization");
-    const bearerToken = (_a = authorization === null || authorization === void 0 ? void 0 : authorization.match(/^Bearer\s+(.+)$/i)) === null || _a === void 0 ? void 0 : _a[1];
-    const token = bearerToken || req.get("x-token");
+    const token = (0, sessionCookie_1.getSessionToken)(req.headers.cookie);
     if (!token) {
         return res.status(401).json({ ok: false, msg: "No autenticado" });
     }
@@ -31,7 +29,7 @@ const validarJWT = (req, res, next) => __awaiter(void 0, void 0, void 0, functio
     try {
         decoded = jsonwebtoken_1.default.verify(token, secret, { algorithms: ["HS256"] });
     }
-    catch (_b) {
+    catch (_a) {
         return res.status(401).json({ ok: false, msg: "Token inválido" });
     }
     if (typeof decoded === "string") {
@@ -55,7 +53,7 @@ const validarJWT = (req, res, next) => __awaiter(void 0, void 0, void 0, functio
         req.uid = userId;
         return next();
     }
-    catch (_c) {
+    catch (_b) {
         return res.status(500).json({ ok: false, msg: "Error al validar la sesión" });
     }
 });

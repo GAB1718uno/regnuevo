@@ -4,6 +4,7 @@ import {
   actualizarAvatar,
   actualizarPassword,
   actualizarUsuario,
+  cerrarSesion,
   comprobarLogin,
   crearUsuario,
   deleteUsuario,
@@ -15,6 +16,7 @@ import { validarCampos } from "../middlewares/validarCampos";
 import { validarEmail } from "../middlewares/validarEmail";
 import { validarAdmin } from "../middlewares/validarAdmin";
 import { validarJWT } from "../middlewares/validarJWT";
+import { VALID_ROLES } from "../helpers/roles";
 
 const router = Router();
 
@@ -26,9 +28,18 @@ router.post(
 router.post(
   "/nuevo",
   [
-    check("usuario").trim().isLength({ min: 1, max: 100 }),
-    check("email").isEmail().normalizeEmail(),
-    check("password").isStrongPassword(),
+    check("usuario", "El nombre de usuario es obligatorio").trim().isLength({ min: 1, max: 100 }),
+    check("email", "El correo electrónico no es válido").isEmail().normalizeEmail(),
+    check(
+      "password",
+      "La contraseña debe tener al menos 8 caracteres, mayúscula, minúscula, número y símbolo"
+    ).isStrongPassword(),
+    check("rol").optional().isIn([...VALID_ROLES]),
+    check("nombre").optional({ checkFalsy: true }).trim().isLength({ max: 100 }),
+    check("apellidos").optional({ checkFalsy: true }).trim().isLength({ max: 150 }),
+    check("identidad").optional({ checkFalsy: true }).trim().isLength({ max: 50 }),
+    check("direccion").optional({ checkFalsy: true }).trim().isLength({ max: 200 }),
+    check("genero").optional({ checkFalsy: true }).trim().isLength({ max: 50 }),
     validarCampos,
     validarEmail,
   ],
@@ -36,6 +47,7 @@ router.post(
 );
 
 router.get("/renuevo", validarJWT, revalidarToken);
+router.post("/logout", cerrarSesion);
 router.get("/", validarJWT, validarAdmin, obtenerUsuarios);
 router.get("/:id", validarJWT, validarAdmin, obtenerUsuario);
 router.put(
@@ -60,7 +72,7 @@ router.put(
     check("usuario").optional().trim().isLength({ min: 1, max: 100 }),
     check("email").optional().isEmail().normalizeEmail(),
     check("password").optional({ checkFalsy: true }).isStrongPassword(),
-    check("rol").optional().isIn(["admin", "rolUsuario"]),
+    check("rol").optional().isIn([...VALID_ROLES]),
     check("estado").optional().custom((value) => [0, 1, "0", "1"].includes(value)),
     validarCampos,
     validarEmail,
