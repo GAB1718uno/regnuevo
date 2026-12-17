@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { Op } from "sequelize";
 import { validarExtensionCorte } from "../helpers/validarExtensionCorte";
+import { isAdminRole } from "../helpers/roles";
 import Fallecido from "../models/fallecido";
 import Favorito from "../models/favoritos";
 import Sepultura from "../models/sepultura";
@@ -470,6 +471,47 @@ export const putFallecido = async (req: Request, res: Response) => {
           return res.status(400).json({ ok: false, msg: "La edad en años debe ser un entero válido" });
         }
         updates.ageYears = parsed;
+      }
+    }
+    if ("sepulturaId" in body) {
+      if (!isAdminRole(req.user?.rol)) {
+        return res.status(403).json({
+          ok: false,
+          msg: "Solo un administrador puede cambiar la sepultura vinculada",
+        });
+      }
+
+      const rawSepulturaId = body.sepulturaId;
+      if (rawSepulturaId === null) {
+        updates.sepulturaId = null;
+        updates.sepult = null;
+        updates.url2 = null;
+      } else {
+        const sepulturaId =
+          typeof rawSepulturaId === "number" ||
+          (typeof rawSepulturaId === "string" && rawSepulturaId.trim() !== "")
+            ? Number(rawSepulturaId)
+            : Number.NaN;
+        if (!Number.isSafeInteger(sepulturaId) || sepulturaId <= 0) {
+          return res.status(400).json({
+            ok: false,
+            msg: "Identificador de sepultura no válido",
+          });
+        }
+
+        const sepultura = await Sepultura.findByPk(sepulturaId, {
+          attributes: ["id", "calle", "numero", "avatar"],
+        });
+        if (!sepultura) {
+          return res.status(404).json({
+            ok: false,
+            msg: "La sepultura seleccionada no existe",
+          });
+        }
+
+        updates.sepulturaId = sepulturaId;
+        updates.sepult = [sepultura.calle, sepultura.numero].filter(Boolean).join(", ") || null;
+        updates.url2 = sepultura.avatar ?? null;
       }
     }
 

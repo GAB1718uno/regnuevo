@@ -336,7 +336,7 @@ const actualizarSepultura = (req, res) => __awaiter(void 0, void 0, void 0, func
 });
 exports.actualizarSepultura = actualizarSepultura;
 const actualizarUbicacionSepultura = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _v, _w, _x;
+    var _v, _w;
     const sepulturaId = Number(req.params.id);
     const calle = typeof ((_v = req.body) === null || _v === void 0 ? void 0 : _v.calle) === "string" ? req.body.calle.trim() : "";
     const numero = typeof ((_w = req.body) === null || _w === void 0 ? void 0 : _w.numero) === "string" ? req.body.numero.trim() : "";
@@ -347,23 +347,34 @@ const actualizarUbicacionSepultura = (req, res) => __awaiter(void 0, void 0, voi
         return res.status(400).json({ ok: false, msg: "La calle y el número no son válidos" });
     }
     try {
-        const sepultura = yield sepultura_1.default.findByPk(sepulturaId);
-        if (!sepultura) {
+        const result = yield connection_1.default.transaction((transaction) => __awaiter(void 0, void 0, void 0, function* () {
+            var _x;
+            const sepultura = yield sepultura_1.default.findByPk(sepulturaId, { transaction });
+            if (!sepultura) {
+                return { status: 404 };
+            }
+            yield sepultura.update({ calle, numero }, { transaction });
+            yield fallecido_1.default.update({ sepult: `${calle}, ${numero}` }, { where: { sepulturaId }, transaction });
+            return {
+                status: 200,
+                sepultura: {
+                    id: String(sepultura.id),
+                    mapFid: sepultura.mapFid,
+                    titularId: (_x = sepultura.titularId) !== null && _x !== void 0 ? _x : null,
+                    calle: sepultura.calle,
+                    numero: sepultura.numero,
+                },
+            };
+        }));
+        if (result.status === 404) {
             return res.status(404).json({
                 ok: false,
                 msg: "No existe un registro de sepultura vinculado a este polígono",
             });
         }
-        yield sepultura.update({ calle, numero });
         return res.json({
             ok: true,
-            sepultura: {
-                id: String(sepultura.id),
-                mapFid: sepultura.mapFid,
-                titularId: (_x = sepultura.titularId) !== null && _x !== void 0 ? _x : null,
-                calle: sepultura.calle,
-                numero: sepultura.numero,
-            },
+            sepultura: result.sepultura,
         });
     }
     catch (error) {

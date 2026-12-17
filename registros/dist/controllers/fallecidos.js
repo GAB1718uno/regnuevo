@@ -15,6 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteFallecido = exports.putFallecidoFavorito = exports.putFallecido = exports.actualizarFallecidoCloudinary = exports.actulizarFallecidoFavorito = exports.postFallecidos = exports.crearFallecidoCloudinary = exports.getFallecido = exports.getFallecidosTodos = exports.getFallecidos = exports.getFallecidosCriba = exports.getFallecidosCribaNyA = exports.obtenerRelacionado = exports.obtenerFallecidosPorSepultura = exports.obtenerFallecidosPorSepulturaReserva = void 0;
 const sequelize_1 = require("sequelize");
 const validarExtensionCorte_1 = require("../helpers/validarExtensionCorte");
+const roles_1 = require("../helpers/roles");
 const fallecido_1 = __importDefault(require("../models/fallecido"));
 const favoritos_1 = __importDefault(require("../models/favoritos"));
 const sepultura_1 = __importDefault(require("../models/sepultura"));
@@ -368,7 +369,7 @@ const actualizarFallecidoCloudinary = (req, res) => __awaiter(void 0, void 0, vo
 });
 exports.actualizarFallecidoCloudinary = actualizarFallecidoCloudinary;
 const putFallecido = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _e;
+    var _e, _f, _g;
     const fallecidoId = Number(req.params.id);
     if (!Number.isSafeInteger(fallecidoId) || fallecidoId <= 0) {
         return res.status(400).json({ ok: false, msg: "Identificador de fallecido no válido" });
@@ -413,6 +414,44 @@ const putFallecido = (req, res) => __awaiter(void 0, void 0, void 0, function* (
                     return res.status(400).json({ ok: false, msg: "La edad en años debe ser un entero válido" });
                 }
                 updates.ageYears = parsed;
+            }
+        }
+        if ("sepulturaId" in body) {
+            if (!(0, roles_1.isAdminRole)((_f = req.user) === null || _f === void 0 ? void 0 : _f.rol)) {
+                return res.status(403).json({
+                    ok: false,
+                    msg: "Solo un administrador puede cambiar la sepultura vinculada",
+                });
+            }
+            const rawSepulturaId = body.sepulturaId;
+            if (rawSepulturaId === null) {
+                updates.sepulturaId = null;
+                updates.sepult = null;
+                updates.url2 = null;
+            }
+            else {
+                const sepulturaId = typeof rawSepulturaId === "number" ||
+                    (typeof rawSepulturaId === "string" && rawSepulturaId.trim() !== "")
+                    ? Number(rawSepulturaId)
+                    : Number.NaN;
+                if (!Number.isSafeInteger(sepulturaId) || sepulturaId <= 0) {
+                    return res.status(400).json({
+                        ok: false,
+                        msg: "Identificador de sepultura no válido",
+                    });
+                }
+                const sepultura = yield sepultura_1.default.findByPk(sepulturaId, {
+                    attributes: ["id", "calle", "numero", "avatar"],
+                });
+                if (!sepultura) {
+                    return res.status(404).json({
+                        ok: false,
+                        msg: "La sepultura seleccionada no existe",
+                    });
+                }
+                updates.sepulturaId = sepulturaId;
+                updates.sepult = [sepultura.calle, sepultura.numero].filter(Boolean).join(", ") || null;
+                updates.url2 = (_g = sepultura.avatar) !== null && _g !== void 0 ? _g : null;
             }
         }
         const nextName = "name" in updates ? updates.name : fallecido.name;

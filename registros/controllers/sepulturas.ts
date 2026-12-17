@@ -359,24 +359,40 @@ export const actualizarUbicacionSepultura = async (req: Request, res: Response) 
   }
 
   try {
-    const sepultura = await Sepultura.findByPk(sepulturaId);
-    if (!sepultura) {
+    const result = await db.transaction(async (transaction) => {
+      const sepultura = await Sepultura.findByPk(sepulturaId, { transaction });
+      if (!sepultura) {
+        return { status: 404 as const };
+      }
+
+      await sepultura.update({ calle, numero }, { transaction });
+      await Fallecido.update(
+        { sepult: `${calle}, ${numero}` },
+        { where: { sepulturaId }, transaction }
+      );
+
+      return {
+        status: 200 as const,
+        sepultura: {
+          id: String(sepultura.id),
+          mapFid: sepultura.mapFid,
+          titularId: sepultura.titularId ?? null,
+          calle: sepultura.calle,
+          numero: sepultura.numero,
+        },
+      };
+    });
+
+    if (result.status === 404) {
       return res.status(404).json({
         ok: false,
         msg: "No existe un registro de sepultura vinculado a este polígono",
       });
     }
-    await sepultura.update({ calle, numero });
 
     return res.json({
       ok: true,
-      sepultura: {
-        id: String(sepultura.id),
-        mapFid: sepultura.mapFid,
-        titularId: sepultura.titularId ?? null,
-        calle: sepultura.calle,
-        numero: sepultura.numero,
-      },
+      sepultura: result.sepultura,
     });
   } catch (error) {
     console.error("Error al actualizar la ubicación de la sepultura:", error);
